@@ -168,9 +168,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
         quotaMenu.update(
             items: dropdownItems,
-            lastUpdated: lastUpdated,
-            isRefreshing: activeRefresh,
-            showPercentSign: settings.showPercentSign,
             language: settings.language,
             target: self
         )

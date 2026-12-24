@@ -2,34 +2,25 @@ import AppKit
 import QuotaCore
 import SwiftUI
 
-/// Native dropdown menu surface modeled after macOS Wi-Fi menu:
-/// circular icon badge + provider name on the left, regular tabular quota values on the right,
-/// Refresh with right-aligned gray Updated timestamp, Settings, and Quit (no hotkeys).
+/// Native dropdown menu surface:
+/// provider card on top (icon + name left, aligned 5h / 7d quota columns right),
+/// followed by Settings and Quit (no hotkeys).
 @MainActor
 final class QuotaMenu {
     let menu = NSMenu()
     private static let rowWidth: CGFloat = 336
 
     private var latestItems: [ProviderDisplayItem] = []
-    private var latestUpdated: Date?
-    private var latestIsRefreshing = false
-    private var latestShowPercentSign = true
     private var latestLanguage: AppLanguage = .en
     private weak var latestTarget: AppController?
     private var isOpen = false
 
     func update(
         items: [ProviderDisplayItem],
-        lastUpdated: Date?,
-        isRefreshing: Bool,
-        showPercentSign: Bool,
         language: AppLanguage,
         target: AppController
     ) {
         latestItems = items
-        latestUpdated = lastUpdated
-        latestIsRefreshing = isRefreshing
-        latestShowPercentSign = showPercentSign
         latestLanguage = language
         latestTarget = target
 
@@ -63,19 +54,6 @@ final class QuotaMenu {
         } else {
             menu.addItem(makeProvidersCardMenuItem(latestItems, language: lang))
         }
-
-        let refreshTitle = latestIsRefreshing
-            ? L10n.t("Refreshing…", "Обновление…", lang: lang)
-            : L10n.t("Refresh", "Обновить", lang: lang)
-        let refreshItem = NSMenuItem(
-            title: refreshTitle,
-            action: latestIsRefreshing ? nil : #selector(AppController.refreshAction),
-            keyEquivalent: ""
-        )
-        refreshItem.target = latestTarget
-        refreshItem.isEnabled = !latestIsRefreshing
-        menu.addItem(refreshItem)
-        menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(
             title: L10n.t("Settings…", "Настройки…", lang: lang),
