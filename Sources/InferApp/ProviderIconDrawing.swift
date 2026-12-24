@@ -15,9 +15,18 @@ enum ProviderIconDrawing {
         color: CGColor
     ) {
         if providerID != "infer", let image = ProviderIconLoader.image(for: providerID) {
+            let drawRect: CGRect
+            if providerID == "antigravity" {
+                // Optical compensation: -5% scale centered inside the menu bar slot.
+                let insetX = rect.width * 0.025
+                let insetY = rect.height * 0.025
+                drawRect = rect.insetBy(dx: insetX, dy: insetY)
+            } else {
+                drawRect = rect
+            }
             ProviderIconLoader.drawTemplateImage(
                 image,
-                in: rect,
+                in: drawRect,
                 tintColor: NSColor(cgColor: color) ?? .labelColor
             )
             return
