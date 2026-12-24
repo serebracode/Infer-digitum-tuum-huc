@@ -64,7 +64,17 @@ final class QuotaMenu {
             menu.addItem(makeProvidersCardMenuItem(latestItems, language: lang))
         }
 
-        menu.addItem(makeRefreshMenuItem(language: lang))
+        let refreshTitle = latestIsRefreshing
+            ? L10n.t("Refreshing…", "Обновление…", lang: lang)
+            : L10n.t("Refresh", "Обновить", lang: lang)
+        let refreshItem = NSMenuItem(
+            title: refreshTitle,
+            action: latestIsRefreshing ? nil : #selector(AppController.refreshAction),
+            keyEquivalent: ""
+        )
+        refreshItem.target = latestTarget
+        refreshItem.isEnabled = !latestIsRefreshing
+        menu.addItem(refreshItem)
         menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(
@@ -110,96 +120,6 @@ final class QuotaMenu {
         view.frame = NSRect(x: 0, y: 0, width: Self.rowWidth, height: totalHeight)
         menuItem.view = view
         return menuItem
-    }
-
-    private func makeRefreshMenuItem(language: AppLanguage) -> NSMenuItem {
-        let menuItem = NSMenuItem()
-        let title = latestIsRefreshing
-            ? L10n.t("Refreshing…", "Обновление…", lang: language)
-            : L10n.t("Refresh", "Обновить", lang: language)
-        let trailing: String? = latestUpdated.map {
-            let prefix = L10n.t("Updated", "Обновлено", lang: language)
-            return "\(prefix) \(Self.formatTimestamp($0, language: language))"
-        }
-        let isEnabled = !latestIsRefreshing
-        let target = latestTarget
-        let menuRef = menu
-
-        let view = NSHostingView(
-            rootView: DropdownRefreshRowView(
-                title: title,
-                trailingText: trailing,
-                isEnabled: isEnabled,
-                width: Self.rowWidth
-            ) {
-                menuRef.cancelTracking()
-                target?.refreshAction()
-            }
-        )
-        view.frame = NSRect(x: 0, y: 0, width: Self.rowWidth, height: 26)
-        menuItem.view = view
-        return menuItem
-    }
-
-    private static func formatTimestamp(_ date: Date, language: AppLanguage) -> String {
-        let calendar = Calendar.current
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: language == .ru ? "ru_RU" : "en_US_POSIX")
-        if calendar.isDateInToday(date) {
-            formatter.dateFormat = "HH:mm"
-            return formatter.string(from: date)
-        } else if calendar.isDateInYesterday(date) {
-            formatter.dateFormat = "HH:mm"
-            let label = L10n.t("Yesterday", "вчера", lang: language)
-            return "\(label) \(formatter.string(from: date))"
-        } else {
-            formatter.dateFormat = language == .ru ? "d MMM HH:mm" : "MMM d HH:mm"
-            return formatter.string(from: date)
-        }
-    }
-}
-
-private struct DropdownRefreshRowView: View {
-    let title: String
-    let trailingText: String?
-    let isEnabled: Bool
-    let width: CGFloat
-    let onTap: () -> Void
-    @State private var isHovered = false
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(title)
-                .font(.system(size: 13, weight: .regular))
-                .foregroundStyle(
-                    !isEnabled ? Color.secondary : (isHovered ? Color.white : Color.primary)
-                )
-
-            Spacer(minLength: 8)
-
-            if let trailingText {
-                Text(trailingText)
-                    .font(.system(size: 12, weight: .regular).monospacedDigit())
-                    .foregroundStyle(isHovered && isEnabled ? Color.white.opacity(0.85) : Color.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .padding(.horizontal, 9)
-        .frame(height: 22)
-        .background(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(isHovered && isEnabled ? Color.accentColor : Color.clear)
-        )
-        .padding(.horizontal, 5)
-        .frame(width: width, height: 26)
-        .contentShape(Rectangle())
-        .onHover { hovering in
-            isHovered = hovering
-        }
-        .onTapGesture {
-            guard isEnabled else { return }
-            onTap()
-        }
     }
 }
 

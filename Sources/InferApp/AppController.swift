@@ -162,7 +162,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         indicator.update(
             menuBarItems,
             mode: settings.menuBarDisplayMode,
-            showPercentSign: settings.showPercentSign
+            showPercentSign: settings.showPercentSign,
+            lastUpdated: lastUpdated,
+            language: settings.language
         )
         quotaMenu.update(
             items: dropdownItems,

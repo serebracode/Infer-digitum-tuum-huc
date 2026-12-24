@@ -14,6 +14,8 @@ final class MenuBarIndicator {
     private var selectedItems: [ProviderDisplayItem] = []
     private var displayMode: MenuBarDisplayMode = .alwaysExpanded
     private var showPercentSign = true
+    private var lastUpdated: Date?
+    private var language: AppLanguage = .en
     private var isHoverExpanded = false
     private var isMenuOpen = false
     private var collapseWorkItem: DispatchWorkItem?
@@ -25,7 +27,7 @@ final class MenuBarIndicator {
 
     init() {
         item.button?.title = ""
-        item.button?.toolTip = "Inferro — AI service quotas"
+        item.button?.toolTip = "Inferro"
         installViewsIfNeeded()
         update([], mode: .alwaysExpanded, showPercentSign: true)
     }
@@ -33,18 +35,24 @@ final class MenuBarIndicator {
     func update(
         _ items: [ProviderDisplayItem],
         mode: MenuBarDisplayMode,
-        showPercentSign: Bool = true
+        showPercentSign: Bool = true,
+        lastUpdated: Date? = nil,
+        language: AppLanguage = .en
     ) {
         if hasRenderedInitialState
             && selectedItems == items
             && displayMode == mode
-            && self.showPercentSign == showPercentSign {
+            && self.showPercentSign == showPercentSign
+            && self.lastUpdated == lastUpdated
+            && self.language == language {
             return
         }
         hasRenderedInitialState = true
         selectedItems = items
         displayMode = mode
         self.showPercentSign = showPercentSign
+        self.lastUpdated = lastUpdated
+        self.language = language
 
         if mode == .alwaysExpanded || items.isEmpty {
             collapseWorkItem?.cancel()
@@ -208,16 +216,37 @@ final class MenuBarIndicator {
         stripView.update(layout: layout, showPercentSign: showPercentSign)
         trackingView?.updateTrackingAreas()
 
+        let updatedTooltip = Self.formatUpdatedTooltip(lastUpdated, language: language)
+        button.toolTip = updatedTooltip
+
         if selectedItems.isEmpty {
-            button.toolTip = "Inferro — open menu to view quotas"
             button.setAccessibilityTitle("Inferro")
         } else if displayMode == .compactHover && !isHoverExpanded {
-            button.toolTip = "Inferro — hover to preview, click for full list"
             button.setAccessibilityTitle("Inferro — AI service quotas")
         } else {
             let names = selectedItems.map(\.name).joined(separator: " · ")
-            button.toolTip = names
             button.setAccessibilityTitle("Inferro: \(names)")
+        }
+    }
+
+    private static func formatUpdatedTooltip(_ date: Date?, language: AppLanguage) -> String {
+        guard let date else {
+            return "Inferro"
+        }
+        let prefix = L10n.t("Updated", "Обновлено", lang: language)
+        let calendar = Calendar.current
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: language == .ru ? "ru_RU" : "en_US_POSIX")
+        if calendar.isDateInToday(date) {
+            formatter.dateFormat = "HH:mm"
+            return "\(prefix) \(formatter.string(from: date))"
+        } else if calendar.isDateInYesterday(date) {
+            formatter.dateFormat = "HH:mm"
+            let label = L10n.t("Yesterday", "вчера", lang: language)
+            return "\(prefix) \(label) \(formatter.string(from: date))"
+        } else {
+            formatter.dateFormat = language == .ru ? "d MMM HH:mm" : "MMM d HH:mm"
+            return "\(prefix) \(formatter.string(from: date))"
         }
     }
 }
