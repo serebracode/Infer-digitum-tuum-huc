@@ -254,9 +254,10 @@ public enum QuotaPresentation {
 
             if !claudeQuotas.isEmpty {
                 let isEnabled = row.enabled && (enabledDisplayIDs?.contains(antigravityClaudeID) ?? true)
+                // Nested/hosted model pools use plain space-separated names without parentheses.
                 let claudeRow = ConnectionReading(
                     id: antigravityClaudeID,
-                    name: "Claude (Antigravity)",
+                    name: "Claude Antigravity",
                     connection: isEnabled ? row.connection : "disabled",
                     enabled: isEnabled,
                     installed: row.installed,
