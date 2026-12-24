@@ -87,17 +87,24 @@ final class MenuBarIndicator {
             stripView = view
         }
 
-        if trackingView == nil {
-            let tracker = HoverTrackingView(frame: button.bounds)
-            tracker.autoresizingMask = [.width, .height]
-            tracker.onMouseEntered = { [weak self] in
-                self?.handleMouseEntered()
+        let needsHoverTracking = (displayMode == .compactHover && !selectedItems.isEmpty)
+        if needsHoverTracking {
+            if trackingView == nil {
+                let tracker = HoverTrackingView(frame: button.bounds)
+                tracker.autoresizingMask = [.width, .height]
+                tracker.onMouseEntered = { [weak self] in
+                    self?.handleMouseEntered()
+                }
+                tracker.onMouseExited = { [weak self] in
+                    self?.handleMouseExited()
+                }
+                button.addSubview(tracker)
+                trackingView = tracker
             }
-            tracker.onMouseExited = { [weak self] in
-                self?.handleMouseExited()
-            }
-            button.addSubview(tracker)
-            trackingView = tracker
+        } else if let existing = trackingView {
+            existing.disableTracking()
+            existing.removeFromSuperview()
+            trackingView = nil
         }
     }
 
@@ -388,11 +395,17 @@ private final class HoverTrackingView: NSView {
         nil
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
+    func disableTracking() {
         if let area {
             removeTrackingArea(area)
+            self.area = nil
         }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        disableTracking()
+        guard superview != nil else { return }
         let next = NSTrackingArea(
             rect: .zero,
             options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
