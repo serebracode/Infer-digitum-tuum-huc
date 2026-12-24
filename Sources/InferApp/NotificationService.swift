@@ -45,21 +45,39 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         let current = await center.notificationSettings()
         if current.authorizationStatus == .denied {
             return L10n.t(
-                "Blocked in macOS System Settings → Notifications.",
-                "Запрещено в Системных настройках macOS → Уведомления.",
+                "Blocked in System Settings → Notifications.",
+                "Отключено в Системных настройках → Уведомления.",
                 lang: language
             )
         }
 
-        do {
-            let granted = try await center.requestAuthorization(options: [.alert, .sound])
-            guard granted else {
+        if current.authorizationStatus == .notDetermined {
+            let authOutcome = await requestAuthorizationWithTimeout(center: center, seconds: 4)
+            switch authOutcome {
+            case .granted:
+                break
+            case .denied:
                 return L10n.t(
                     "Permission not granted. Check System Settings → Notifications.",
-                    "Разрешение не получено. Проверьте Системные настройки → Уведомления.",
+                    "Разрешение не выдано. Проверьте Системные настройки → Уведомления.",
+                    lang: language
+                )
+            case .timedOut:
+                return L10n.t(
+                    "macOS did not show the permission prompt. Move Inferro.app to Applications and retry.",
+                    "macOS не показала запрос прав. Перенесите Inferro.app в Программы и попробуйте снова.",
+                    lang: language
+                )
+            case let .failed(reason):
+                return L10n.t(
+                    "Permission error: \(reason)",
+                    "Ошибка прав уведомлений: \(reason)",
                     lang: language
                 )
             }
+        }
+
+        do {
             let content = UNMutableNotificationContent()
             content.title = L10n.t(
                 "Inferro: Notifications enabled",
@@ -89,10 +107,55 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             return L10n.t("Test notification sent.", "Тестовое уведомление отправлено.", lang: language)
         } catch {
             return L10n.t(
-                "Notifications blocked by macOS — install Inferro.app in Applications and allow Notifications.",
-                "Уведомления заблокированы macOS — перенесите Inferro.app в Программы и разрешите уведомления.",
+                "Blocked by macOS — move Inferro.app to Applications and allow Notifications.",
+                "Заблокировано macOS — перенесите Inferro.app в Программы и разрешите уведомления.",
                 lang: language
             )
+        }
+    }
+
+    private enum AuthOutcome: Sendable {
+        case granted
+        case denied
+        case timedOut
+        case failed(String)
+    }
+
+    private final class AuthTimeoutBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<AuthOutcome, Never>?
+
+        init(_ continuation: CheckedContinuation<AuthOutcome, Never>) {
+            self.continuation = continuation
+        }
+
+        func finish(_ outcome: AuthOutcome) {
+            lock.lock()
+            let cont = continuation
+            continuation = nil
+            lock.unlock()
+            cont?.resume(returning: outcome)
+        }
+    }
+
+    private func requestAuthorizationWithTimeout(
+        center: UNUserNotificationCenter,
+        seconds: TimeInterval
+    ) async -> AuthOutcome {
+        await withCheckedContinuation { continuation in
+            let box = AuthTimeoutBox(continuation)
+
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + seconds) {
+                box.finish(.timedOut)
+            }
+
+            center.requestAuthorization(options: [.alert, .sound]) { granted, error in
+                if let error {
+                    box.finish(.failed(error.localizedDescription))
+                } else {
+                    box.finish(granted ? .granted : .denied)
+                }
+            }
         }
     }
 

@@ -175,6 +175,7 @@ private final class SettingsViewModel: ObservableObject {
     @Published var settings: InferSettingsStore?
     @Published var notificationsDenied: Bool = false
     @Published var testNotificationStatus: String?
+    @Published var isTestingNotification: Bool = false
     @Published var updateResult: UpdateCheckResult?
     @Published var isCheckingUpdates: Bool = false
     var providerSetupActions: ProviderSetupActions?
@@ -217,11 +218,16 @@ private struct SettingsRootView: View {
                         settings: settings,
                         notificationsDenied: model.notificationsDenied,
                         testStatus: model.testNotificationStatus,
+                        isTestingNotification: model.isTestingNotification,
                         onTestNotification: {
+                            guard !model.isTestingNotification else { return }
+                            model.isTestingNotification = true
+                            model.testNotificationStatus = nil
                             Task {
                                 if let runner = model.onTestNotification {
                                     model.testNotificationStatus = await runner()
                                 }
+                                model.isTestingNotification = false
                             }
                         },
                         onChanged: { needsRefresh in
@@ -263,6 +269,7 @@ private struct GeneralSettingsTab: View {
     @ObservedObject var settings: InferSettingsStore
     let notificationsDenied: Bool
     let testStatus: String?
+    let isTestingNotification: Bool
     let onTestNotification: () -> Void
     let onChanged: (_ needsRefresh: Bool) -> Void
 
@@ -415,38 +422,42 @@ private struct GeneralSettingsTab: View {
                 .pickerStyle(.menu)
                 .disabled(!settings.alertSettings.isAnyEnabled)
 
-                HStack {
+                HStack(alignment: .center, spacing: 8) {
                     if notificationsDenied {
-                        ProviderWarningIcon(size: 12)
+                        ProviderWarningIcon(size: 13)
                         Text(L10n.t(
                             "Disabled in System Settings",
                             "Отключено в Системных настройках",
                             lang: lang
                         ))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.body)
                         Spacer()
                         Button(L10n.t("Open Settings", "Открыть", lang: lang)) {
                             if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
                                 NSWorkspace.shared.open(url)
                             }
                         }
-                        .controlSize(.small)
                     } else {
-                        Text(testStatus ?? L10n.t(
-                            "Test notification",
-                            "Проверить уведомление",
-                            lang: lang
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.t("Test notification", "Проверить уведомление", lang: lang))
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                            if let testStatus {
+                                Text(testStatus)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
                         Spacer()
+                        if isTestingNotification {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
                         Button(L10n.t("Test", "Проверить", lang: lang)) {
                             onTestNotification()
                         }
-                        .controlSize(.small)
-                        .disabled(!settings.isRunningFromAppBundle)
+                        .disabled(!settings.isRunningFromAppBundle || isTestingNotification)
                     }
                 }
             }
