@@ -71,8 +71,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             settings: settings,
             notificationsDenied: notificationsDenied,
             onTestNotification: { [weak self] in
-                self?.notifications.sendTestNotification()
-                self?.refreshNotificationPermissionStatus()
+                guard let self else { return "" }
+                let status = await notifications.sendTestNotification(language: settings.language)
+                refreshNotificationPermissionStatus()
+                return status
             }
         ) { [weak self] needsRefresh in
             guard let self else { return }
@@ -139,6 +141,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             lastUpdated: lastUpdated,
             isRefreshing: activeRefresh,
             showPercentSign: settings.showPercentSign,
+            language: settings.language,
             target: self
         )
         connections.update(

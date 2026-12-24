@@ -2,18 +2,45 @@ import AppKit
 import QuotaCore
 import SwiftUI
 
-/// Native macOS Settings window with three standard tabs:
-/// General, Providers, and About.
+private enum SettingsTab: String, CaseIterable {
+    case general
+    case providers
+    case about
+
+    var toolbarIdentifier: NSToolbarItem.Identifier {
+        NSToolbarItem.Identifier("inferro.settings.\(rawValue)")
+    }
+
+    var symbolName: String {
+        switch self {
+        case .general: "gearshape"
+        case .providers: "square.stack.3d.up"
+        case .about: "info.circle"
+        }
+    }
+
+    func title(lang: AppLanguage) -> String {
+        switch self {
+        case .general: L10n.t("General", "Общие", lang: lang)
+        case .providers: L10n.t("Providers", "Провайдеры", lang: lang)
+        case .about: L10n.t("About", "О программе", lang: lang)
+        }
+    }
+}
+
+/// Native macOS Settings window using `NSToolbar` with `.preference` style
+/// (no overlapping SwiftUI TabView bar) and three tabs: General, Providers, About.
 @MainActor
-final class ConnectionsWindow: NSObject {
+final class ConnectionsWindow: NSObject, NSToolbarDelegate {
     private var window: NSWindow?
+    private var toolbar: NSToolbar?
     private let viewModel = SettingsViewModel()
 
     func show(
         rows: [ConnectionReading],
         settings: InferSettingsStore,
         notificationsDenied: Bool,
-        onTestNotification: @escaping () -> Void,
+        onTestNotification: @escaping () async -> String,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
         viewModel.update(
@@ -21,21 +48,34 @@ final class ConnectionsWindow: NSObject {
             settings: settings,
             notificationsDenied: notificationsDenied,
             onTestNotification: onTestNotification,
-            onSettingsChanged: onSettingsChanged
+            onSettingsChanged: { [weak self] needsRefresh in
+                self?.syncWindowChrome()
+                onSettingsChanged(needsRefresh)
+            }
         )
 
         if window == nil {
             let root = SettingsRootView(model: viewModel)
             let hosting = NSHostingController(rootView: root)
             let w = NSWindow(contentViewController: hosting)
-            w.title = "Inferro Settings"
             w.styleMask = [.titled, .closable, .miniaturizable]
             w.setContentSize(NSSize(width: 480, height: 470))
             w.isReleasedWhenClosed = false
+            w.toolbarStyle = .preference
+
+            let tb = NSToolbar(identifier: NSToolbar.Identifier("inferro.settings.toolbar"))
+            tb.delegate = self
+            tb.displayMode = .iconAndLabel
+            tb.allowsUserCustomization = false
+            tb.selectedItemIdentifier = viewModel.selectedTab.toolbarIdentifier
+            w.toolbar = tb
+
             w.center()
+            toolbar = tb
             window = w
         }
 
+        syncWindowChrome()
         window?.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
@@ -48,22 +88,78 @@ final class ConnectionsWindow: NSObject {
         viewModel.readings = rows
         viewModel.settings = settings
         viewModel.notificationsDenied = notificationsDenied
+        syncWindowChrome()
+    }
+
+    private func syncWindowChrome() {
+        guard let settings = viewModel.settings else { return }
+        let lang = settings.language
+        window?.title = viewModel.selectedTab.title(lang: lang)
+        toolbar?.selectedItemIdentifier = viewModel.selectedTab.toolbarIdentifier
+        if let items = toolbar?.items {
+            for item in items {
+                if let tab = SettingsTab.allCases.first(where: { $0.toolbarIdentifier == item.itemIdentifier }) {
+                    item.label = tab.title(lang: lang)
+                }
+            }
+        }
+    }
+
+    // MARK: - NSToolbarDelegate
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        SettingsTab.allCases.map(\.toolbarIdentifier)
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        SettingsTab.allCases.map(\.toolbarIdentifier)
+    }
+
+    func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        SettingsTab.allCases.map(\.toolbarIdentifier)
+    }
+
+    func toolbar(
+        _ toolbar: NSToolbar,
+        itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
+        willBeInsertedIntoToolbar flag: Bool
+    ) -> NSToolbarItem? {
+        guard let tab = SettingsTab.allCases.first(where: { $0.toolbarIdentifier == itemIdentifier }) else {
+            return nil
+        }
+        let lang = viewModel.settings?.language ?? .en
+        let item = NSToolbarItem(itemIdentifier: itemIdentifier)
+        item.label = tab.title(lang: lang)
+        item.image = NSImage(systemSymbolName: tab.symbolName, accessibilityDescription: item.label)
+        item.target = self
+        item.action = #selector(selectTab(_:))
+        return item
+    }
+
+    @objc private func selectTab(_ sender: NSToolbarItem) {
+        guard let tab = SettingsTab.allCases.first(where: { $0.toolbarIdentifier == sender.itemIdentifier }) else {
+            return
+        }
+        viewModel.selectedTab = tab
+        syncWindowChrome()
     }
 }
 
 @MainActor
 private final class SettingsViewModel: ObservableObject {
+    @Published var selectedTab: SettingsTab = .general
     @Published var readings: [ConnectionReading] = []
     @Published var settings: InferSettingsStore?
     @Published var notificationsDenied: Bool = false
-    var onTestNotification: (() -> Void)?
+    @Published var testNotificationStatus: String?
+    var onTestNotification: (() async -> String)?
     var onSettingsChanged: ((_ needsRefresh: Bool) -> Void)?
 
     func update(
         rows: [ConnectionReading],
         settings: InferSettingsStore,
         notificationsDenied: Bool,
-        onTestNotification: @escaping () -> Void,
+        onTestNotification: @escaping () async -> String,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
         self.readings = rows
@@ -79,55 +175,40 @@ private struct SettingsRootView: View {
 
     var body: some View {
         if let settings = model.settings {
-            SettingsTabContainer(
-                readings: model.readings,
-                settings: settings,
-                notificationsDenied: model.notificationsDenied,
-                onTestNotification: { model.onTestNotification?() },
-                onChanged: { needsRefresh in
-                    model.onSettingsChanged?(needsRefresh)
+            Group {
+                switch model.selectedTab {
+                case .general:
+                    GeneralSettingsTab(
+                        settings: settings,
+                        notificationsDenied: model.notificationsDenied,
+                        testStatus: model.testNotificationStatus,
+                        onTestNotification: {
+                            Task {
+                                if let runner = model.onTestNotification {
+                                    model.testNotificationStatus = await runner()
+                                }
+                            }
+                        },
+                        onChanged: { needsRefresh in
+                            model.onSettingsChanged?(needsRefresh)
+                        }
+                    )
+                case .providers:
+                    ProvidersSettingsTab(
+                        readings: model.readings,
+                        settings: settings,
+                        onChanged: { needsRefresh in
+                            model.onSettingsChanged?(needsRefresh)
+                        }
+                    )
+                case .about:
+                    AboutSettingsTab(language: settings.language)
                 }
-            )
+            }
+            .frame(width: 480, height: 470)
         } else {
             EmptyView()
         }
-    }
-}
-
-private struct SettingsTabContainer: View {
-    let readings: [ConnectionReading]
-    @ObservedObject var settings: InferSettingsStore
-    let notificationsDenied: Bool
-    let onTestNotification: () -> Void
-    let onChanged: (_ needsRefresh: Bool) -> Void
-
-    var body: some View {
-        TabView {
-            GeneralSettingsTab(
-                settings: settings,
-                notificationsDenied: notificationsDenied,
-                onTestNotification: onTestNotification,
-                onChanged: onChanged
-            )
-            .tabItem {
-                Label("General", systemImage: "gearshape")
-            }
-
-            ProvidersSettingsTab(
-                readings: readings,
-                settings: settings,
-                onChanged: onChanged
-            )
-            .tabItem {
-                Label("Providers", systemImage: "square.stack.3d.up")
-            }
-
-            AboutSettingsTab()
-                .tabItem {
-                    Label("About", systemImage: "info.circle")
-                }
-        }
-        .frame(width: 480, height: 470)
     }
 }
 
@@ -136,39 +217,50 @@ private struct GeneralSettingsTab: View {
 
     @ObservedObject var settings: InferSettingsStore
     let notificationsDenied: Bool
+    let testStatus: String?
     let onTestNotification: () -> Void
     let onChanged: (_ needsRefresh: Bool) -> Void
 
+    private var lang: AppLanguage { settings.language }
+
     var body: some View {
         Form {
-            Section("Menu Bar") {
-                VStack(alignment: .leading, spacing: 4) {
-                    Picker(
-                        "Display mode",
-                        selection: Binding(
-                            get: { settings.menuBarDisplayMode },
-                            set: { newValue in
-                                settings.menuBarDisplayMode = newValue
-                                onChanged(false)
-                            }
-                        )
-                    ) {
-                        Text("Always expanded").tag(MenuBarDisplayMode.alwaysExpanded)
-                        Text("Compact (hover)").tag(MenuBarDisplayMode.compactHover)
-                    }
-                    .pickerStyle(.segmented)
-
-                    Text(
-                        settings.menuBarDisplayMode == .alwaysExpanded
-                            ? "Always shows the strip of selected providers (5-hour top, weekly bottom)."
-                            : "Shows only the compact mark at rest; expands inline on hover."
+            Section(L10n.t("Menu Bar", "Строка меню", lang: lang)) {
+                Picker(
+                    L10n.t("Language", "Язык", lang: lang),
+                    selection: Binding(
+                        get: { settings.language },
+                        set: { newValue in
+                            settings.language = newValue
+                            onChanged(false)
+                        }
                     )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                ) {
+                    ForEach(AppLanguage.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
                 }
+                .pickerStyle(.menu)
 
                 Picker(
-                    "Quota values",
+                    L10n.t("Display mode", "Режим отображения", lang: lang),
+                    selection: Binding(
+                        get: { settings.menuBarDisplayMode },
+                        set: { newValue in
+                            settings.menuBarDisplayMode = newValue
+                            onChanged(false)
+                        }
+                    )
+                ) {
+                    Text(L10n.t("Always expanded", "Постоянно", lang: lang))
+                        .tag(MenuBarDisplayMode.alwaysExpanded)
+                    Text(L10n.t("Compact (hover)", "Компактный (по наведению)", lang: lang))
+                        .tag(MenuBarDisplayMode.compactHover)
+                }
+                .pickerStyle(.menu)
+
+                Picker(
+                    L10n.t("Quota values", "Значения квот", lang: lang),
                     selection: Binding(
                         get: { settings.valueMode },
                         set: { newValue in
@@ -177,13 +269,13 @@ private struct GeneralSettingsTab: View {
                         }
                     )
                 ) {
-                    Text("Remaining").tag(QuotaValueMode.remaining)
-                    Text("Used").tag(QuotaValueMode.used)
+                    Text(L10n.t("Remaining", "Остаток", lang: lang)).tag(QuotaValueMode.remaining)
+                    Text(L10n.t("Used", "Расход", lang: lang)).tag(QuotaValueMode.used)
                 }
                 .pickerStyle(.segmented)
 
                 Toggle(
-                    "Show % sign",
+                    L10n.t("Show % sign", "Показывать знак %", lang: lang),
                     isOn: Binding(
                         get: { settings.showPercentSign },
                         set: { newValue in
@@ -194,9 +286,9 @@ private struct GeneralSettingsTab: View {
                 )
             }
 
-            Section("Refresh & Startup") {
+            Section(L10n.t("Refresh & Startup", "Обновление и запуск", lang: lang)) {
                 Picker(
-                    "Auto-refresh",
+                    L10n.t("Auto-refresh", "Автообновление", lang: lang),
                     selection: Binding(
                         get: { settings.refreshCadence },
                         set: { newValue in
@@ -206,33 +298,26 @@ private struct GeneralSettingsTab: View {
                     )
                 ) {
                     ForEach(RefreshCadence.allCases) { option in
-                        Text(option.title).tag(option)
+                        Text(L10n.cadenceTitle(option, lang: lang)).tag(option)
                     }
                 }
+                .pickerStyle(.menu)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(
-                        "Launch at login",
-                        isOn: Binding(
-                            get: { settings.launchAtLoginEnabled },
-                            set: { newValue in
-                                settings.setLaunchAtLogin(newValue)
-                            }
-                        )
+                Toggle(
+                    L10n.t("Launch at login", "Запускать при входе в macOS", lang: lang),
+                    isOn: Binding(
+                        get: { settings.launchAtLoginEnabled },
+                        set: { newValue in
+                            settings.setLaunchAtLogin(newValue)
+                        }
                     )
-                    .disabled(!settings.isRunningFromAppBundle)
-
-                    if let message = settings.launchAtLoginMessage {
-                        Text(message)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                )
+                .disabled(!settings.isRunningFromAppBundle)
             }
 
-            Section {
+            Section(L10n.t("Notifications", "Уведомления", lang: lang)) {
                 Toggle(
-                    "5-hour limits",
+                    L10n.t("5-hour limits", "5-часовые лимиты", lang: lang),
                     isOn: Binding(
                         get: { settings.alertSettings.sessionEnabled },
                         set: { newValue in
@@ -243,7 +328,7 @@ private struct GeneralSettingsTab: View {
                 )
 
                 Toggle(
-                    "Weekly limits",
+                    L10n.t("Weekly limits", "Недельные лимиты", lang: lang),
                     isOn: Binding(
                         get: { settings.alertSettings.weeklyEnabled },
                         set: { newValue in
@@ -254,7 +339,7 @@ private struct GeneralSettingsTab: View {
                 )
 
                 Picker(
-                    "Warn when remaining reaches",
+                    L10n.t("Warning threshold", "Порог предупреждения", lang: lang),
                     selection: Binding(
                         get: { Int(settings.alertSettings.weeklyThresholdPercent.rounded()) },
                         set: { newValue in
@@ -268,39 +353,43 @@ private struct GeneralSettingsTab: View {
                         Text("\(value)%").tag(value)
                     }
                 }
+                .pickerStyle(.menu)
                 .disabled(!settings.alertSettings.isAnyEnabled)
 
                 HStack {
                     if notificationsDenied {
                         ProviderWarningIcon(size: 12)
-                        Text("Notifications are disabled in macOS System Settings.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(L10n.t(
+                            "Disabled in System Settings",
+                            "Отключено в Системных настройках",
+                            lang: lang
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         Spacer()
-                        Button("Open Settings") {
+                        Button(L10n.t("Open Settings", "Открыть", lang: lang)) {
                             if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
                                 NSWorkspace.shared.open(url)
                             }
                         }
                         .controlSize(.small)
                     } else {
-                        Text("Send a test notification")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(testStatus ?? L10n.t(
+                            "Test notification",
+                            "Проверить уведомление",
+                            lang: lang
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                         Spacer()
-                        Button("Test") {
+                        Button(L10n.t("Test", "Проверить", lang: lang)) {
                             onTestNotification()
                         }
                         .controlSize(.small)
                         .disabled(!settings.isRunningFromAppBundle)
                     }
                 }
-            } header: {
-                Text("Notifications")
-            } footer: {
-                Text("Sends one macOS notification per reset cycle when remaining headroom hits the threshold or 0%.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -312,6 +401,8 @@ private struct ProvidersSettingsTab: View {
     @ObservedObject var settings: InferSettingsStore
     let onChanged: (_ needsRefresh: Bool) -> Void
     @State private var dropTargetID: String?
+
+    private var lang: AppLanguage { settings.language }
 
     private var orderedAllRows: [ConnectionReading] {
         let byID = Dictionary(uniqueKeysWithValues: readings.map { ($0.id, $0) })
@@ -329,23 +420,27 @@ private struct ProvidersSettingsTab: View {
 
     var body: some View {
         Form {
-            Section {
+            Section(L10n.t("Active Providers", "Активные провайдеры", lang: lang)) {
                 if activeRows.isEmpty {
-                    Text("No active providers. Click Add… below to connect a service.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 6)
+                    Text(L10n.t(
+                        "No active providers. Click Add… to connect a service.",
+                        "Нет активных провайдеров. Нажмите «Добавить…», чтобы подключить сервис.",
+                        lang: lang
+                    ))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 6)
                 } else {
                     HStack(spacing: 8) {
-                        Text("Provider")
+                        Text(L10n.t("Provider", "Провайдер", lang: lang))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text("Order")
+                        Text(L10n.t("Order", "Порядок", lang: lang))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .frame(width: 48, alignment: .center)
-                        Text("Menu bar")
+                        Text(L10n.t("Menu bar", "В строке", lang: lang))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .frame(width: 60, alignment: .center)
@@ -365,12 +460,14 @@ private struct ProvidersSettingsTab: View {
                                 settings.addProvider(candidate.id)
                                 onChanged(true)
                             } label: {
-                                let suffix = candidate.installed == true ? " · detected" : ""
+                                let suffix = candidate.installed == true
+                                    ? L10n.t(" · detected", " · найден", lang: lang)
+                                    : ""
                                 Text("\(candidate.name)\(suffix)")
                             }
                         }
                     } label: {
-                        Label("Add…", systemImage: "plus")
+                        Label(L10n.t("Add…", "Добавить…", lang: lang), systemImage: "plus")
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
@@ -379,12 +476,6 @@ private struct ProvidersSettingsTab: View {
                     Spacer()
                 }
                 .padding(.top, 2)
-            } header: {
-                Text("Active Providers")
-            } footer: {
-                Text("Services found on this Mac are added automatically. Drag rows or use ↑↓ to reorder; toggle Menu bar to show or hide in the top strip.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -398,14 +489,14 @@ private struct ProvidersSettingsTab: View {
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.tertiary)
-                .help("Drag to reorder")
+                .help(L10n.t("Drag to reorder", "Перетащите для изменения порядка", lang: lang))
 
             ProviderIconView(providerID: QuotaPresentation.iconID(for: row.id), size: 16)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.name)
                     .font(.body)
-                Text(statusText(for: row))
+                Text(L10n.connectionStatus(row.connection, plan: row.plan, lang: lang))
                     .font(.caption)
                     .foregroundStyle(statusColor(for: row))
             }
@@ -423,7 +514,7 @@ private struct ProvidersSettingsTab: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(index == 0)
-                .help("Move up")
+                .help(L10n.t("Move up", "Поднять выше", lang: lang))
 
                 Button {
                     settings.moveProvider(row.id, by: 1, within: visibleIDs)
@@ -435,7 +526,7 @@ private struct ProvidersSettingsTab: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(index >= total - 1)
-                .help("Move down")
+                .help(L10n.t("Move down", "Опустить ниже", lang: lang))
             }
             .frame(width: 48)
 
@@ -460,7 +551,7 @@ private struct ProvidersSettingsTab: View {
                     .frame(width: 24, height: 20)
             }
             .buttonStyle(.borderless)
-            .help("Remove provider")
+            .help(L10n.t("Remove provider", "Убрать провайдер", lang: lang))
         }
         .padding(.vertical, 2)
         .padding(.horizontal, 4)
@@ -480,36 +571,8 @@ private struct ProvidersSettingsTab: View {
         }
     }
 
-    private func statusText(for row: ConnectionReading) -> String {
-        switch row.connection {
-        case "connected":
-            if let plan = row.plan, !plan.isEmpty {
-                return "Connected · \(plan)"
-            }
-            return "Connected"
-        case "notDetected":
-            return "Not detected"
-        case "signInRequired":
-            return "Sign in required"
-        case "stale":
-            return "Offline (stale)"
-        case "error":
-            return "Error"
-        case "refreshing":
-            return "Refreshing…"
-        case "waiting":
-            return "Waiting…"
-        case "disabled":
-            return "Disabled"
-        default:
-            return row.connection
-        }
-    }
-
     private func statusColor(for row: ConnectionReading) -> Color {
         switch row.connection {
-        case "connected":
-            return .secondary
         case "signInRequired", "stale", "error":
             return .orange
         default:
@@ -519,10 +582,12 @@ private struct ProvidersSettingsTab: View {
 }
 
 private struct AboutSettingsTab: View {
+    let language: AppLanguage
+
     private var versionString: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return "Version \(short) (\(build))"
+        return L10n.t("Version \(short) (\(build))", "Версия \(short) (\(build))", lang: language)
     }
 
     var body: some View {
@@ -547,29 +612,37 @@ private struct AboutSettingsTab: View {
                     .foregroundStyle(.tertiary)
             }
 
-            Text("Local, read-only macOS menu bar monitor for AI service quotas. No model generations, no telemetry, no local server.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 360)
+            Text(L10n.t(
+                "Local, read-only macOS menu bar monitor for AI service quotas. No model generations, no telemetry, no local server.",
+                "Локальный монитор квот AI-сервисов для строки меню macOS. Без генерации запросов, телеметрии и собственного сервера.",
+                lang: language
+            ))
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 360)
 
             Divider()
                 .frame(maxWidth: 320)
 
             VStack(spacing: 6) {
-                Text("Design & Product: Denis Serebryakov")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(L10n.t(
+                    "Design & Product: Denis Serebryakov",
+                    "Дизайн и разработка: Денис Серебряков",
+                    lang: language
+                ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 Text("License: MIT · Built with QuotaCore")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                 HStack(spacing: 16) {
                     Link(
-                        "GitHub Repository",
+                        "GitHub",
                         destination: URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc")!
                     )
                     Link(
-                        "Releases",
+                        L10n.t("Releases", "Релизы", lang: language),
                         destination: URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest")!
                     )
                 }

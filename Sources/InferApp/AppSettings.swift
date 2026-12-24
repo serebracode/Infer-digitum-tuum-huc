@@ -32,6 +32,7 @@ final class InferSettingsStore: ObservableObject {
         static let providerOrder = "providerOrder.v1"
         static let valueMode = "quotaValueMode.v1"
         static let showPercentSign = "showPercentSign.v1"
+        static let language = "appLanguage.v1"
         static let menuBarDisplayMode = "menuBarDisplayMode.v1"
         static let refreshCadence = "refreshCadence.v1"
         static let alertSettings = "quotaAlertSettings.v1"
@@ -69,6 +70,12 @@ final class InferSettingsStore: ObservableObject {
     @Published var showPercentSign: Bool {
         didSet {
             defaults.set(showPercentSign, forKey: Key.showPercentSign)
+        }
+    }
+
+    @Published var language: AppLanguage {
+        didSet {
+            defaults.set(language.rawValue, forKey: Key.language)
         }
     }
 
@@ -186,6 +193,8 @@ final class InferSettingsStore: ObservableObject {
         self.valueMode = defaults.string(forKey: Key.valueMode)
             .flatMap(QuotaValueMode.init(rawValue:)) ?? .remaining
         self.showPercentSign = defaults.object(forKey: Key.showPercentSign) as? Bool ?? true
+        self.language = defaults.string(forKey: Key.language)
+            .flatMap(AppLanguage.init(rawValue:)) ?? .en
         self.menuBarDisplayMode = defaults.string(forKey: Key.menuBarDisplayMode)
             .flatMap(MenuBarDisplayMode.init(rawValue:)) ?? .alwaysExpanded
         self.refreshCadence = (defaults.object(forKey: Key.refreshCadence) as? Int)

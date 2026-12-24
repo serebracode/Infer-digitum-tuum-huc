@@ -33,21 +33,58 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func sendTestNotification() {
-        guard let center else { return }
-        Task { @MainActor in
-            let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
-            guard granted else { return }
+    func sendTestNotification(language: AppLanguage) async -> String {
+        guard let center else {
+            return L10n.t(
+                "Available only when launched from Inferro.app.",
+                "Доступно только при запуске из Inferro.app.",
+                lang: language
+            )
+        }
+
+        let current = await center.notificationSettings()
+        if current.authorizationStatus == .denied {
+            return L10n.t(
+                "Blocked in macOS System Settings → Notifications.",
+                "Запрещено в Системных настройках macOS → Уведомления.",
+                lang: language
+            )
+        }
+
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .sound])
+            guard granted else {
+                return L10n.t(
+                    "Permission not granted. Check System Settings → Notifications.",
+                    "Разрешение не получено. Проверьте Системные настройки → Уведомления.",
+                    lang: language
+                )
+            }
             let content = UNMutableNotificationContent()
-            content.title = "Inferro: Notifications enabled"
-            content.body = "You will be notified when 5-hour or weekly quota limits run low."
+            content.title = L10n.t(
+                "Inferro: Notifications enabled",
+                "Inferro: уведомления работают",
+                lang: language
+            )
+            content.body = L10n.t(
+                "You will be notified when 5-hour or weekly quota limits run low.",
+                "Вы получите оповещение, когда 5-часовой или недельный лимит подойдёт к концу.",
+                lang: language
+            )
             content.sound = .default
             let request = UNNotificationRequest(
                 identifier: "inferro.test.\(UUID().uuidString)",
                 content: content,
                 trigger: nil
             )
-            try? await center.add(request)
+            try await center.add(request)
+            return L10n.t("Test notification sent.", "Тестовое уведомление отправлено.", lang: language)
+        } catch {
+            return L10n.t(
+                "Failed to send: \(error.localizedDescription)",
+                "Не удалось отправить: \(error.localizedDescription)",
+                lang: language
+            )
         }
     }
 
