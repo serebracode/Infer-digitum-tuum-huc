@@ -6,6 +6,7 @@
 
 - **OS:** macOS 14.0 or later.
 - **Architecture:** locally built and verified on Apple Silicon (`arm64`). Intel builds and Apple notarization are not verified or claimed.
+- **Footprint:** ~**15 MB** physical memory (`phys_footprint`) at rest and **0% CPU** (menu bar and dropdown run on pure AppKit without SwiftUI; the Settings window is released on close).
 - **Installing from DMG:**
   1. Open `dist/Inferro.dmg`.
   2. Drag `Inferro.app` into `Applications`.
