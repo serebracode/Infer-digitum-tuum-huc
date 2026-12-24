@@ -581,9 +581,18 @@ private struct ProvidersSettingsTab: View {
             }
             .frame(width: 30, height: 30)
 
+            let nameParts = QuotaPresentation.splitDisplayName(id: row.id, name: row.name)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.name)
-                    .font(.body)
+                HStack(spacing: 4) {
+                    Text(nameParts.primary)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                    if let parent = nameParts.parent {
+                        Text(parent)
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 HStack(spacing: 5) {
                     Circle()
                         .fill(statusDotColor(for: row))

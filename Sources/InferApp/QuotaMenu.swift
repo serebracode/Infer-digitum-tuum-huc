@@ -240,11 +240,19 @@ private struct DropdownProviderRowView: View {
         HStack(spacing: 10) {
             ProviderIconView(providerID: item.iconID, size: 21)
 
-            Text(item.name)
-                .font(.system(size: 13, weight: .regular))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            let parts = QuotaPresentation.splitDisplayName(id: item.id, name: item.name)
+            HStack(spacing: 4) {
+                Text(parts.primary)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(.primary)
+                if let parent = parts.parent {
+                    Text(parent)
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            .truncationMode(.tail)
 
             Spacer(minLength: 10)
 

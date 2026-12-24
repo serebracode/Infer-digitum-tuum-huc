@@ -279,6 +279,14 @@ public enum QuotaPresentation {
     public static func iconID(for displayID: String) -> String {
         displayID == antigravityClaudeID ? "claude" : displayID
     }
+
+    /// Splits a nested/hosted model display name into primary model name and gray host provider name.
+    public static func splitDisplayName(id: String, name: String) -> (primary: String, parent: String?) {
+        if id == antigravityClaudeID {
+            return ("Claude", "Antigravity")
+        }
+        return (name, nil)
+    }
     /// Builds display items in the user's preferred order for enabled, detected providers.
     public static func buildItems(
         from readings: [ConnectionReading],
