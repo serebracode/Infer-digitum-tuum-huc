@@ -85,6 +85,45 @@ public final class QuotaEngine {
         await store.refresh()
         return readings
     }
+    public func setupSpec(for displayID: String) -> ProviderSetupSpec {
+        ProviderSetupSpec.make(for: displayID)
+    }
+    public func saveManualCredentials(
+        for displayID: String,
+        apiKey: String?,
+        endpointURL: String?
+    ) throws {
+        let engineID = displayID == QuotaPresentation.antigravityClaudeID ? "antigravity" : displayID
+        if let apiKey {
+            try InferroCredentialStore.saveAPIKey(apiKey, for: engineID)
+        }
+        InferroCredentialStore.saveEndpointURL(endpointURL, for: engineID)
+    }
+    public func clearManualCredentials(for displayID: String) {
+        let engineID = displayID == QuotaPresentation.antigravityClaudeID ? "antigravity" : displayID
+        InferroCredentialStore.deleteAPIKey(for: engineID)
+        InferroCredentialStore.saveEndpointURL(nil, for: engineID)
+    }
+    /// Performs a read-only probe of a single provider without permanently changing enabled providers.
+    public func probeProvider(_ displayID: String) async -> ConnectionReading? {
+        let engineID = displayID == QuotaPresentation.antigravityClaudeID ? "antigravity" : displayID
+        guard let providerID = ProviderID(rawValue: engineID) else { return nil }
+        let previous = store.trackedProviderIDs
+        let temporarilyAdded = !previous.contains(providerID)
+        if temporarilyAdded {
+            var expanded = previous
+            expanded.insert(providerID)
+            store.setTrackedProviders(expanded)
+        }
+        await store.refresh(providerIDs: [providerID])
+        let probedRows = QuotaPresentation.expandedReadings(from: readings)
+        let match = probedRows.first(where: { $0.id == displayID })
+            ?? readings.first(where: { $0.id == engineID })
+        if temporarilyAdded {
+            store.setTrackedProviders(previous)
+        }
+        return match
+    }
     public var readings: [ConnectionReading] {
         ProviderID.allCases.map { id in
             let state = store.states[id] ?? ProviderState(provider: id)

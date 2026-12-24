@@ -28,6 +28,15 @@ private enum SettingsTab: String, CaseIterable {
     }
 }
 
+/// Callbacks bridging the Settings drill-down UI to `QuotaEngine` without exposing secrets to views.
+@MainActor
+struct ProviderSetupActions {
+    let setupSpec: (String) -> ProviderSetupSpec
+    let saveCredentials: (String, String?, String?) throws -> Void
+    let clearCredentials: (String) -> Void
+    let probeProvider: (String) async -> ConnectionReading?
+}
+
 /// Native macOS Settings window using `NSToolbar` with `.preference` style
 /// (no overlapping SwiftUI TabView bar) and three tabs: General, Providers, About.
 @MainActor
@@ -40,6 +49,7 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
         rows: [ConnectionReading],
         settings: InferSettingsStore,
         notificationsDenied: Bool,
+        providerSetupActions: ProviderSetupActions,
         onTestNotification: @escaping () async -> String,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
@@ -47,6 +57,7 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
             rows: rows,
             settings: settings,
             notificationsDenied: notificationsDenied,
+            providerSetupActions: providerSetupActions,
             onTestNotification: onTestNotification,
             onSettingsChanged: { [weak self] needsRefresh in
                 self?.syncWindowChrome()
@@ -152,6 +163,7 @@ private final class SettingsViewModel: ObservableObject {
     @Published var settings: InferSettingsStore?
     @Published var notificationsDenied: Bool = false
     @Published var testNotificationStatus: String?
+    var providerSetupActions: ProviderSetupActions?
     var onTestNotification: (() async -> String)?
     var onSettingsChanged: ((_ needsRefresh: Bool) -> Void)?
 
@@ -159,12 +171,14 @@ private final class SettingsViewModel: ObservableObject {
         rows: [ConnectionReading],
         settings: InferSettingsStore,
         notificationsDenied: Bool,
+        providerSetupActions: ProviderSetupActions,
         onTestNotification: @escaping () async -> String,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
         self.readings = rows
         self.settings = settings
         self.notificationsDenied = notificationsDenied
+        self.providerSetupActions = providerSetupActions
         self.onTestNotification = onTestNotification
         self.onSettingsChanged = onSettingsChanged
     }
@@ -197,6 +211,7 @@ private struct SettingsRootView: View {
                     ProvidersSettingsTab(
                         readings: model.readings,
                         settings: settings,
+                        setupActions: model.providerSetupActions,
                         onChanged: { needsRefresh in
                             model.onSettingsChanged?(needsRefresh)
                         }
@@ -404,12 +419,18 @@ private struct GeneralSettingsTab: View {
     }
 }
 
+private struct ProviderDetailTarget: Equatable {
+    let providerID: String
+    let isAddingNew: Bool
+}
+
 private struct ProvidersSettingsTab: View {
     let readings: [ConnectionReading]
     @ObservedObject var settings: InferSettingsStore
+    let setupActions: ProviderSetupActions?
     let onChanged: (_ needsRefresh: Bool) -> Void
     @State private var dropTargetID: String?
-    @State private var configuringProvider: ConnectionReading?
+    @State private var detailTarget: ProviderDetailTarget?
 
     private var lang: AppLanguage { settings.language }
 
@@ -428,6 +449,30 @@ private struct ProvidersSettingsTab: View {
     }
 
     var body: some View {
+        if let target = detailTarget,
+           let row = orderedAllRows.first(where: { $0.id == target.providerID }) {
+            ProviderDetailView(
+                initialRow: row,
+                isAddingNew: target.isAddingNew,
+                language: lang,
+                setupActions: setupActions,
+                onCancel: {
+                    detailTarget = nil
+                },
+                onCommit: { shouldAdd in
+                    if shouldAdd {
+                        settings.addProvider(row.id)
+                    }
+                    detailTarget = nil
+                    onChanged(true)
+                }
+            )
+        } else {
+            providersListBody
+        }
+    }
+
+    private var providersListBody: some View {
         VStack(spacing: 0) {
             Form {
                 Section {
@@ -453,8 +498,10 @@ private struct ProvidersSettingsTab: View {
                     Menu {
                         ForEach(availableToAdd) { candidate in
                             Button {
-                                settings.addProvider(candidate.id)
-                                onChanged(true)
+                                detailTarget = ProviderDetailTarget(
+                                    providerID: candidate.id,
+                                    isAddingNew: true
+                                )
                             } label: {
                                 let suffix = candidate.installed == true
                                     ? L10n.t(" · Detected", " · Найден", lang: lang)
@@ -470,15 +517,6 @@ private struct ProvidersSettingsTab: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 18)
             }
-        }
-        .sheet(item: $configuringProvider) { row in
-            ProviderSetupSheet(
-                row: row,
-                language: lang,
-                onRefresh: {
-                    onChanged(true)
-                }
-            )
         }
     }
 
@@ -530,7 +568,10 @@ private struct ProvidersSettingsTab: View {
 
             Menu {
                 Button(L10n.t("Configure…", "Настроить…", lang: lang)) {
-                    configuringProvider = row
+                    detailTarget = ProviderDetailTarget(
+                        providerID: row.id,
+                        isAddingNew: false
+                    )
                 }
 
                 Divider()
@@ -579,52 +620,297 @@ private struct ProvidersSettingsTab: View {
     }
 }
 
-private struct ProviderSetupSheet: View {
-    let row: ConnectionReading
+private enum CredentialSourceMode: String, CaseIterable {
+    case autoDetect
+    case manual
+}
+
+/// Unified in-window drill-down screen (`< Providers`) for adding or configuring any provider.
+private struct ProviderDetailView: View {
+    let initialRow: ConnectionReading
+    let isAddingNew: Bool
     let language: AppLanguage
-    let onRefresh: () -> Void
-    @Environment(\.dismiss) private var dismiss
+    let setupActions: ProviderSetupActions?
+    let onCancel: () -> Void
+    let onCommit: (_ shouldAdd: Bool) -> Void
+
+    @State private var currentRow: ConnectionReading
+    @State private var spec: ProviderSetupSpec
+    @State private var sourceMode: CredentialSourceMode
+    @State private var apiKeyInput: String = ""
+    @State private var endpointInput: String
+    @State private var isProbing = false
+    @State private var feedbackMessage: String?
+    @State private var isErrorFeedback = false
+
+    init(
+        initialRow: ConnectionReading,
+        isAddingNew: Bool,
+        language: AppLanguage,
+        setupActions: ProviderSetupActions?,
+        onCancel: @escaping () -> Void,
+        onCommit: @escaping (_ shouldAdd: Bool) -> Void
+    ) {
+        self.initialRow = initialRow
+        self.isAddingNew = isAddingNew
+        self.language = language
+        self.setupActions = setupActions
+        self.onCancel = onCancel
+        self.onCommit = onCommit
+
+        let loadedSpec = setupActions?.setupSpec(initialRow.id) ?? ProviderSetupSpec.make(for: initialRow.id)
+        _currentRow = State(initialValue: initialRow)
+        _spec = State(initialValue: loadedSpec)
+        _sourceMode = State(initialValue: loadedSpec.hasStoredAPIKey ? .manual : .autoDetect)
+        _endpointInput = State(initialValue: loadedSpec.storedEndpointURL ?? loadedSpec.defaultEndpointURL ?? "")
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.35))
-                    ProviderIconView(providerID: QuotaPresentation.iconID(for: row.id), size: 20)
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Button {
+                    onCancel()
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(L10n.t("Providers", "Провайдеры", lang: language))
+                            .font(.body)
+                    }
                 }
-                .frame(width: 36, height: 36)
+                .buttonStyle(.borderless)
+                .foregroundStyle(Color.accentColor)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.name)
-                        .font(.headline)
-                    Text(L10n.connectionStatus(row.connection, plan: row.plan, lang: language))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
                 Spacer()
             }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
 
-            Text(L10n.providerSetupGuide(for: row.id, lang: language))
-                .font(.subheadline)
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
+            Divider()
+
+            Form {
+                Section {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.35))
+                            ProviderIconView(providerID: QuotaPresentation.iconID(for: currentRow.id), size: 20)
+                        }
+                        .frame(width: 36, height: 36)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(currentRow.name)
+                                .font(.headline)
+                            HStack(spacing: 5) {
+                                if isProbing {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                    Text(L10n.t("Checking…", "Проверка…", lang: language))
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Circle()
+                                        .fill(statusDotColor)
+                                        .frame(width: 7, height: 7)
+                                    Text(L10n.connectionStatus(currentRow.connection, plan: currentRow.plan, lang: language))
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+
+                        Spacer()
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                Section(L10n.t("Connection", "Подключение", lang: language)) {
+                    if spec.supportsManualAPIKey {
+                        Picker(
+                            L10n.t("Source", "Источник", lang: language),
+                            selection: $sourceMode
+                        ) {
+                            Text(L10n.t("Auto-detect", "Автопоиск", lang: language))
+                                .tag(CredentialSourceMode.autoDetect)
+                            Text(L10n.t("Manual (Keychain)", "Вручную (Keychain)", lang: language))
+                                .tag(CredentialSourceMode.manual)
+                        }
+                        .pickerStyle(.radioGroup)
+                        .horizontalRadioGroupLayout()
+                    }
+
+                    if spec.supportsManualAPIKey && sourceMode == .manual {
+                        if spec.supportsEndpointURL {
+                            TextField(
+                                L10n.t("Endpoint URL", "Адрес (URL)", lang: language),
+                                text: $endpointInput,
+                                prompt: Text(spec.defaultEndpointURL ?? "https://")
+                            )
+                            if !spec.suggestedEndpoints.isEmpty {
+                                HStack(spacing: 8) {
+                                    Spacer()
+                                    ForEach(spec.suggestedEndpoints, id: \.self) { preset in
+                                        Button(preset.replacingOccurrences(of: "https://", with: "")) {
+                                            endpointInput = preset
+                                        }
+                                        .buttonStyle(.link)
+                                        .font(.caption)
+                                    }
+                                }
+                            }
+                        }
+
+                        SecureField(
+                            L10n.t("API Key", "API-ключ", lang: language),
+                            text: $apiKeyInput,
+                            prompt: Text(
+                                spec.hasStoredAPIKey
+                                    ? L10n.t("Stored in Keychain (enter to replace)", "Сохранён в Keychain (введите для замены)", lang: language)
+                                    : L10n.t("Paste API key", "Вставьте API-ключ", lang: language)
+                            )
+                        )
+
+                        if spec.hasStoredAPIKey {
+                            HStack {
+                                Text(L10n.t("Saved in macOS Keychain", "Сохранён в связке ключей macOS", lang: language))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button(role: .destructive) {
+                                    setupActions?.clearCredentials(currentRow.id)
+                                    apiKeyInput = ""
+                                    spec = setupActions?.setupSpec(currentRow.id) ?? ProviderSetupSpec.make(for: currentRow.id)
+                                    feedbackMessage = L10n.t("Key removed from Keychain.", "Ключ удалён из Keychain.", lang: language)
+                                    isErrorFeedback = false
+                                } label: {
+                                    Text(L10n.t("Clear Key", "Удалить ключ", lang: language))
+                                }
+                                .buttonStyle(.borderless)
+                                .controlSize(.small)
+                            }
+                        }
+                    } else {
+                        Text(L10n.providerSetupGuide(for: currentRow.id, lang: language))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if let cmd = spec.cliCommandHint {
+                            LabeledContent(L10n.t("Sign-in command", "Команда входа", lang: language)) {
+                                Text(cmd)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                            }
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+
+            if let feedbackMessage {
+                Text(feedbackMessage)
+                    .font(.caption)
+                    .foregroundStyle(isErrorFeedback ? .red : .secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 6)
+            }
 
             HStack {
-                Spacer()
-                Button(L10n.t("Check Again", "Проверить", lang: language)) {
-                    onRefresh()
-                    dismiss()
+                Button(L10n.t("Test Connection", "Проверить", lang: language)) {
+                    Task { await runProbe(saveManualFirst: true) }
                 }
-                Button(L10n.t("Done", "Готово", lang: language)) {
-                    dismiss()
+                .disabled(isProbing)
+
+                Spacer()
+
+                Button(L10n.t("Cancel", "Отмена", lang: language)) {
+                    onCancel()
+                }
+
+                Button(
+                    isAddingNew
+                        ? L10n.t("Add", "Добавить", lang: language)
+                        : L10n.t("Done", "Готово", lang: language)
+                ) {
+                    if persistManualIfNeeded() {
+                        onCommit(isAddingNew)
+                    }
                 }
                 .keyboardShortcut(.defaultAction)
+                .disabled(isProbing)
             }
-            .padding(.top, 4)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
         }
-        .padding(20)
-        .frame(width: 360)
+        .task(id: initialRow.id) {
+            if isAddingNew {
+                await runProbe(saveManualFirst: false)
+            }
+        }
+    }
+
+    private var statusDotColor: Color {
+        switch currentRow.connection {
+        case "connected":
+            return .green
+        case "signInRequired", "stale", "error":
+            return .orange
+        default:
+            return Color(nsColor: .tertiaryLabelColor)
+        }
+    }
+
+    @discardableResult
+    private func persistManualIfNeeded() -> Bool {
+        guard spec.supportsManualAPIKey else { return true }
+        if sourceMode == .autoDetect {
+            if spec.hasStoredAPIKey {
+                setupActions?.clearCredentials(currentRow.id)
+                spec = setupActions?.setupSpec(currentRow.id) ?? ProviderSetupSpec.make(for: currentRow.id)
+            }
+            return true
+        }
+        let trimmedKey = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        let endpointToSave: String? = spec.supportsEndpointURL ? endpointInput : nil
+        do {
+            try setupActions?.saveCredentials(
+                currentRow.id,
+                trimmedKey.isEmpty ? nil : trimmedKey,
+                endpointToSave
+            )
+            apiKeyInput = ""
+            spec = setupActions?.setupSpec(currentRow.id) ?? ProviderSetupSpec.make(for: currentRow.id)
+            return true
+        } catch {
+            feedbackMessage = error.localizedDescription
+            isErrorFeedback = true
+            return false
+        }
+    }
+
+    private func runProbe(saveManualFirst: Bool) async {
+        if saveManualFirst, !persistManualIfNeeded() {
+            return
+        }
+        isProbing = true
+        feedbackMessage = nil
+        isErrorFeedback = false
+        if let probed = await setupActions?.probeProvider(currentRow.id) {
+            currentRow = probed
+            if probed.connection == "connected" {
+                feedbackMessage = L10n.t(
+                    "Connection verified.",
+                    "Подключение подтверждено.",
+                    lang: language
+                )
+                isErrorFeedback = false
+            } else {
+                feedbackMessage = L10n.connectionStatus(probed.connection, plan: probed.plan, lang: language)
+                isErrorFeedback = true
+            }
+        }
+        isProbing = false
     }
 }
 

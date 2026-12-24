@@ -2,6 +2,7 @@ import Foundation
 
 struct ZAICredential: Equatable, Sendable {
     enum Source: Equatable, Sendable {
+        case keychain
         case environment
         case claudeCodeSettings
         case openCode
@@ -30,16 +31,39 @@ struct ZAIAuthStore: Sendable {
 
     let environment: EnvironmentReading
     let files: TextFileAccessing
+    let keychainLookup: @Sendable () -> (apiKey: String, baseURL: URL)?
 
     init(
         environment: EnvironmentReading = ProcessEnvironmentReader(),
-        files: TextFileAccessing = LocalTextFileAccessor()
+        files: TextFileAccessing = LocalTextFileAccessor(),
+        keychainLookup: (@Sendable () -> (apiKey: String, baseURL: URL)?)? = nil
     ) {
         self.environment = environment
         self.files = files
+        // Only consult the live macOS Keychain when using default production dependencies,
+        // keeping unit tests with fake readers isolated and deterministic.
+        if let keychainLookup {
+            self.keychainLookup = keychainLookup
+        } else if environment is ProcessEnvironmentReader && files is LocalTextFileAccessor {
+            self.keychainLookup = {
+                guard let key = InferroCredentialStore.loadAPIKey(for: "zai") else { return nil }
+                let customURL = InferroCredentialStore.loadEndpointURL(for: "zai")
+                    .flatMap(Self.platformBaseURL)
+                return (key, customURL ?? Self.internationalBaseURL)
+            }
+        } else {
+            self.keychainLookup = { nil }
+        }
     }
 
     func loadCredential() -> ZAICredential? {
+        if let stored = keychainLookup() {
+            return ZAICredential(
+                apiKey: stored.apiKey,
+                baseURL: stored.baseURL,
+                source: .keychain
+            )
+        }
         if let key = Self.nonEmpty(environment.value(for: Self.environmentName)) {
             return ZAICredential(
                 apiKey: key,

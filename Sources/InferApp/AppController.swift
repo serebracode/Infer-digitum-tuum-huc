@@ -70,6 +70,21 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             rows: expandedReadings(from: engine.readings),
             settings: settings,
             notificationsDenied: notificationsDenied,
+            providerSetupActions: ProviderSetupActions(
+                setupSpec: { [weak self] id in
+                    self?.engine.setupSpec(for: id) ?? ProviderSetupSpec.make(for: id)
+                },
+                saveCredentials: { [weak self] id, apiKey, endpoint in
+                    try self?.engine.saveManualCredentials(for: id, apiKey: apiKey, endpointURL: endpoint)
+                },
+                clearCredentials: { [weak self] id in
+                    self?.engine.clearManualCredentials(for: id)
+                },
+                probeProvider: { [weak self] id in
+                    guard let self else { return nil }
+                    return await engine.probeProvider(id)
+                }
+            ),
             onTestNotification: { [weak self] in
                 guard let self else { return "" }
                 let status = await notifications.sendTestNotification(language: settings.language)

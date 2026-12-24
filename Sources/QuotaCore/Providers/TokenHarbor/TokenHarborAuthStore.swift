@@ -2,6 +2,7 @@ import Foundation
 
 struct TokenHarborCredential: Equatable, Sendable {
     enum Source: Equatable, Sendable {
+        case keychain
         case environment
         case tokenHarbor
         case claudeCodeSettings
@@ -19,16 +20,28 @@ struct TokenHarborAuthStore: Sendable {
 
     let environment: EnvironmentReading
     let files: TextFileAccessing
+    let keychainLookup: @Sendable () -> String?
 
     init(
         environment: EnvironmentReading = ProcessEnvironmentReader(),
-        files: TextFileAccessing = LocalTextFileAccessor()
+        files: TextFileAccessing = LocalTextFileAccessor(),
+        keychainLookup: (@Sendable () -> String?)? = nil
     ) {
         self.environment = environment
         self.files = files
+        if let keychainLookup {
+            self.keychainLookup = keychainLookup
+        } else if environment is ProcessEnvironmentReader && files is LocalTextFileAccessor {
+            self.keychainLookup = { InferroCredentialStore.loadAPIKey(for: "tokenHarbor") }
+        } else {
+            self.keychainLookup = { nil }
+        }
     }
 
     func loadCredential() -> TokenHarborCredential? {
+        if let key = Self.nonEmpty(keychainLookup()) {
+            return TokenHarborCredential(apiKey: key, source: .keychain)
+        }
         if let key = Self.nonEmpty(environment.value(for: Self.environmentName)) {
             return TokenHarborCredential(apiKey: key, source: .environment)
         }
