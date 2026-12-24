@@ -70,8 +70,8 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
             let hosting = NSHostingController(rootView: root)
             let w = NSWindow(contentViewController: hosting)
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            w.setContentSize(NSSize(width: 500, height: 590))
-            w.minSize = NSSize(width: 480, height: 560)
+            w.setContentSize(NSSize(width: 500, height: 520))
+            w.minSize = NSSize(width: 480, height: 500)
             w.isReleasedWhenClosed = false
             w.toolbarStyle = .preference
 
@@ -221,7 +221,7 @@ private struct SettingsRootView: View {
                     AboutSettingsTab(language: settings.language)
                 }
             }
-            .frame(minWidth: 480, idealWidth: 500, minHeight: 560, idealHeight: 590)
+            .frame(minWidth: 480, idealWidth: 500, minHeight: 500, idealHeight: 520)
         } else {
             EmptyView()
         }
