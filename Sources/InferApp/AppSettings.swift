@@ -39,6 +39,7 @@ final class InferSettingsStore: ObservableObject {
         static let alertState = "quotaAlertState.v1"
         static let antigravityClaudeSeeded = "antigravityClaudeSeeded.v1"
         static let autoDetectedOnly = "autoDetectedOnly.v1"
+        static let lastUpdateCheckAt = "lastUpdateCheckAt.v1"
     }
 
     private let defaults: UserDefaults
@@ -99,6 +100,17 @@ final class InferSettingsStore: ObservableObject {
 
     @Published private(set) var launchAtLoginEnabled: Bool = false
     @Published private(set) var launchAtLoginMessage: String?
+
+    var lastUpdateCheckAt: Date? {
+        get { defaults.object(forKey: Key.lastUpdateCheckAt) as? Date }
+        set {
+            if let newValue {
+                defaults.set(newValue, forKey: Key.lastUpdateCheckAt)
+            } else {
+                defaults.removeObject(forKey: Key.lastUpdateCheckAt)
+            }
+        }
+    }
 
     var needsInitialAutoDetection: Bool {
         defaults.object(forKey: Key.autoDetectedOnly) == nil

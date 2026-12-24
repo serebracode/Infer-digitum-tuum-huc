@@ -51,6 +51,9 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
         notificationsDenied: Bool,
         providerSetupActions: ProviderSetupActions,
         onTestNotification: @escaping () async -> String,
+        updateResult: UpdateCheckResult?,
+        isCheckingUpdates: Bool,
+        onCheckForUpdates: @escaping () async -> Void,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
         viewModel.update(
@@ -59,6 +62,9 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
             notificationsDenied: notificationsDenied,
             providerSetupActions: providerSetupActions,
             onTestNotification: onTestNotification,
+            updateResult: updateResult,
+            isCheckingUpdates: isCheckingUpdates,
+            onCheckForUpdates: onCheckForUpdates,
             onSettingsChanged: { [weak self] needsRefresh in
                 self?.syncWindowChrome()
                 onSettingsChanged(needsRefresh)
@@ -101,6 +107,11 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
         viewModel.settings = settings
         viewModel.notificationsDenied = notificationsDenied
         syncWindowChrome()
+    }
+
+    func updateUpdateStatus(result: UpdateCheckResult?, isChecking: Bool) {
+        viewModel.updateResult = result
+        viewModel.isCheckingUpdates = isChecking
     }
 
     private func syncWindowChrome() {
@@ -164,8 +175,11 @@ private final class SettingsViewModel: ObservableObject {
     @Published var settings: InferSettingsStore?
     @Published var notificationsDenied: Bool = false
     @Published var testNotificationStatus: String?
+    @Published var updateResult: UpdateCheckResult?
+    @Published var isCheckingUpdates: Bool = false
     var providerSetupActions: ProviderSetupActions?
     var onTestNotification: (() async -> String)?
+    var onCheckForUpdates: (() async -> Void)?
     var onSettingsChanged: ((_ needsRefresh: Bool) -> Void)?
 
     func update(
@@ -174,6 +188,9 @@ private final class SettingsViewModel: ObservableObject {
         notificationsDenied: Bool,
         providerSetupActions: ProviderSetupActions,
         onTestNotification: @escaping () async -> String,
+        updateResult: UpdateCheckResult?,
+        isCheckingUpdates: Bool,
+        onCheckForUpdates: @escaping () async -> Void,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
         self.readings = rows
@@ -181,6 +198,9 @@ private final class SettingsViewModel: ObservableObject {
         self.notificationsDenied = notificationsDenied
         self.providerSetupActions = providerSetupActions
         self.onTestNotification = onTestNotification
+        self.updateResult = updateResult
+        self.isCheckingUpdates = isCheckingUpdates
+        self.onCheckForUpdates = onCheckForUpdates
         self.onSettingsChanged = onSettingsChanged
     }
 }
@@ -218,7 +238,16 @@ private struct SettingsRootView: View {
                         }
                     )
                 case .about:
-                    AboutSettingsTab(language: settings.language)
+                    AboutSettingsTab(
+                        language: settings.language,
+                        updateResult: model.updateResult,
+                        isCheckingUpdates: model.isCheckingUpdates,
+                        onCheckForUpdates: {
+                            Task {
+                                await model.onCheckForUpdates?()
+                            }
+                        }
+                    )
                 }
             }
             .frame(minWidth: 480, idealWidth: 500, minHeight: 500, idealHeight: 520)
@@ -923,6 +952,9 @@ private struct ProviderDetailView: View {
 
 private struct AboutSettingsTab: View {
     let language: AppLanguage
+    let updateResult: UpdateCheckResult?
+    let isCheckingUpdates: Bool
+    let onCheckForUpdates: () -> Void
 
     private var versionString: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
@@ -958,6 +990,24 @@ private struct AboutSettingsTab: View {
             .multilineTextAlignment(.center)
             .frame(maxWidth: 340)
 
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    Button(L10n.t("Check for Updates", "Проверить обновления", lang: language)) {
+                        onCheckForUpdates()
+                    }
+                    .disabled(isCheckingUpdates)
+
+                    if case let .updateAvailable(_, _, releaseURL, downloadURL, _) = updateResult {
+                        Button(L10n.t("Download", "Скачать", lang: language)) {
+                            NSWorkspace.shared.open(downloadURL ?? releaseURL)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+
+                updateStatusView
+            }
+
             VStack(spacing: 6) {
                 Text(L10n.t(
                     "Denis Serebryakov · MIT License",
@@ -984,5 +1034,50 @@ private struct AboutSettingsTab: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task {
+            onCheckForUpdates()
+        }
+    }
+
+    @ViewBuilder
+    private var updateStatusView: some View {
+        if isCheckingUpdates {
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                Text(L10n.t("Checking for updates…", "Проверка обновлений…", lang: language))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        } else if let updateResult {
+            switch updateResult {
+            case let .upToDate(_, latest, _):
+                Text(L10n.t(
+                    "Up to date (\(latest))",
+                    "Установлена последняя версия (\(latest))",
+                    lang: language
+                ))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            case let .updateAvailable(_, latest, _, _, _):
+                Text(L10n.t(
+                    "Version \(latest) is available",
+                    "Доступна версия \(latest)",
+                    lang: language
+                ))
+                .font(.subheadline)
+                .foregroundStyle(Color.accentColor)
+
+            case .failed:
+                Text(L10n.t(
+                    "Could not check for updates",
+                    "Не удалось проверить обновления",
+                    lang: language
+                ))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+        }
     }
 }

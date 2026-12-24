@@ -8,6 +8,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let quotaMenu = QuotaMenu()
     private let connections = ConnectionsWindow()
     private let notifications = NotificationService()
+    private let updateChecker = UpdateChecker()
     private lazy var engine = QuotaEngine(
         enabledIDs: settings.needsInitialAutoDetection
             ? Set(QuotaEngine.providerIDs)
@@ -19,6 +20,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var scheduledInterval: TimeInterval = 0
     private var dirty = false
     private var notificationsDenied = false
+    private var latestUpdateResult: UpdateCheckResult?
+    private var isCheckingUpdates = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         quotaMenu.menu.delegate = self
@@ -30,6 +33,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         render(engine.readings)
         scheduleRefreshTimer()
         refreshAction()
+        if UpdateChecker.shouldRunAutomaticCheck(lastCheckedAt: settings.lastUpdateCheckAt) {
+            Task { [weak self] in
+                await self?.checkForUpdates()
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -90,6 +98,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let status = await notifications.sendTestNotification(language: settings.language)
                 refreshNotificationPermissionStatus()
                 return status
+            },
+            updateResult: latestUpdateResult,
+            isCheckingUpdates: isCheckingUpdates,
+            onCheckForUpdates: { [weak self] in
+                await self?.checkForUpdates()
             }
         ) { [weak self] needsRefresh in
             guard let self else { return }
@@ -177,6 +190,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let alerts = alertTracker.evaluate(rows, settings: settings.alertSettings)
         settings.saveAlertState(alertTracker.state)
         notifications.post(alerts)
+    }
+
+    private func checkForUpdates() async {
+        guard !isCheckingUpdates else { return }
+        isCheckingUpdates = true
+        connections.updateUpdateStatus(result: latestUpdateResult, isChecking: true)
+
+        let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        let result = await updateChecker.checkLatest(currentVersion: currentVersion)
+        if case .failed = result {
+            // Keep prior lastUpdateCheckAt on transient failure so background check can retry later.
+        } else {
+            settings.lastUpdateCheckAt = Date()
+        }
+        latestUpdateResult = result
+        isCheckingUpdates = false
+        connections.updateUpdateStatus(result: result, isChecking: false)
     }
 
     private func refreshNotificationPermissionStatus() {
