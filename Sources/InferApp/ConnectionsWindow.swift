@@ -257,39 +257,45 @@ private struct GeneralSettingsTab: View {
                 }
                 .pickerStyle(.menu)
 
-                Picker(
-                    L10n.t("View", "Вид", lang: lang),
-                    selection: Binding(
-                        get: { settings.menuBarDisplayMode },
-                        set: { newValue in
-                            settings.menuBarDisplayMode = newValue
-                            onChanged(false)
-                        }
-                    )
-                ) {
-                    Text(L10n.t("Expanded", "Развёрнутый", lang: lang))
-                        .tag(MenuBarDisplayMode.alwaysExpanded)
-                    Text(L10n.t("Compact", "Компактный", lang: lang))
-                        .tag(MenuBarDisplayMode.compactHover)
+                LabeledContent(L10n.t("View", "Вид", lang: lang)) {
+                    Picker(
+                        "",
+                        selection: Binding(
+                            get: { settings.menuBarDisplayMode },
+                            set: { newValue in
+                                settings.menuBarDisplayMode = newValue
+                                onChanged(false)
+                            }
+                        )
+                    ) {
+                        Text(L10n.t("Expanded", "Развёрнутый", lang: lang))
+                            .tag(MenuBarDisplayMode.alwaysExpanded)
+                        Text(L10n.t("Compact", "Компактный", lang: lang))
+                            .tag(MenuBarDisplayMode.compactHover)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.radioGroup)
+                    .horizontalRadioGroupLayout()
                 }
-                .pickerStyle(.radioGroup)
-                .horizontalRadioGroupLayout()
 
-                Picker(
-                    L10n.t("Quota values", "Значения квот", lang: lang),
-                    selection: Binding(
-                        get: { settings.valueMode },
-                        set: { newValue in
-                            settings.valueMode = newValue
-                            onChanged(false)
-                        }
-                    )
-                ) {
-                    Text(L10n.t("Remaining", "Остаток", lang: lang)).tag(QuotaValueMode.remaining)
-                    Text(L10n.t("Used", "Расход", lang: lang)).tag(QuotaValueMode.used)
+                LabeledContent(L10n.t("Quota values", "Значения квот", lang: lang)) {
+                    Picker(
+                        "",
+                        selection: Binding(
+                            get: { settings.valueMode },
+                            set: { newValue in
+                                settings.valueMode = newValue
+                                onChanged(false)
+                            }
+                        )
+                    ) {
+                        Text(L10n.t("Remaining", "Остаток", lang: lang)).tag(QuotaValueMode.remaining)
+                        Text(L10n.t("Used", "Расход", lang: lang)).tag(QuotaValueMode.used)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.radioGroup)
+                    .horizontalRadioGroupLayout()
                 }
-                .pickerStyle(.radioGroup)
-                .horizontalRadioGroupLayout()
 
                 Toggle(
                     L10n.t("Show % sign in menu bar", "Показывать знак % в трее", lang: lang),
@@ -726,17 +732,17 @@ private struct ProviderDetailView: View {
 
                 Section(L10n.t("Connection", "Подключение", lang: language)) {
                     if spec.supportsManualAPIKey {
-                        Picker(
-                            L10n.t("Source", "Источник", lang: language),
-                            selection: $sourceMode
-                        ) {
-                            Text(L10n.t("Auto-detect", "Автопоиск", lang: language))
-                                .tag(CredentialSourceMode.autoDetect)
-                            Text(L10n.t("Manual (Keychain)", "Вручную (Keychain)", lang: language))
-                                .tag(CredentialSourceMode.manual)
+                        LabeledContent(L10n.t("Source", "Источник", lang: language)) {
+                            Picker("", selection: $sourceMode) {
+                                Text(L10n.t("Auto-detect", "Автопоиск", lang: language))
+                                    .tag(CredentialSourceMode.autoDetect)
+                                Text(L10n.t("Manual (Keychain)", "Вручную (Keychain)", lang: language))
+                                    .tag(CredentialSourceMode.manual)
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.radioGroup)
+                            .horizontalRadioGroupLayout()
                         }
-                        .pickerStyle(.radioGroup)
-                        .horizontalRadioGroupLayout()
                     }
 
                     if spec.supportsManualAPIKey && sourceMode == .manual {
