@@ -39,8 +39,8 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
             guard granted else { return }
             let content = UNMutableNotificationContent()
-            content.title = "Inferro: уведомления работают"
-            content.body = "Вы получите оповещение, когда 5-часовой (S) или недельный (W) лимит подойдёт к концу."
+            content.title = "Inferro: Notifications enabled"
+            content.body = "You will be notified when 5-hour or weekly quota limits run low."
             content.sound = .default
             let request = UNNotificationRequest(
                 identifier: "inferro.test.\(UUID().uuidString)",

@@ -61,9 +61,9 @@ public enum MenuBarStripLayout {
     public static let horizontalPadding: Double = 6
     public static let itemSpacing: Double = 10
     public static let iconMetricSpacing: Double = 4
-    public static let iconSize: Double = 15
-    public static let warningIconSize: Double = 13
-    public static let minimumWidth: Double = 26
+    public static let iconSize: Double = 18
+    public static let warningIconSize: Double = 14
+    public static let minimumWidth: Double = 30
 
     public struct Block: Equatable, Sendable {
         public let item: ProviderDisplayItem
@@ -83,6 +83,7 @@ public enum MenuBarStripLayout {
 
     public static func compute(
         items: [ProviderDisplayItem],
+        showPercentSign: Bool = true,
         measureDual: (String) -> Double,
         measureSingle: (String) -> Double,
         measureLoading: () -> Double
@@ -112,11 +113,11 @@ public enum MenuBarStripLayout {
             switch item.content {
             case let .dual(session, weekly):
                 metricWidth = ceil(max(
-                    measureDual(session.labeledCompactText),
-                    measureDual(weekly.labeledCompactText)
+                    measureDual(session.formattedValue(showPercentSign: showPercentSign)),
+                    measureDual(weekly.formattedValue(showPercentSign: showPercentSign))
                 ))
             case let .single(metric):
-                metricWidth = ceil(measureSingle(metric.labeledCompactText))
+                metricWidth = ceil(measureSingle(metric.formattedValue(showPercentSign: showPercentSign)))
             case .warning:
                 metricWidth = warningIconSize
             case .loading:
@@ -147,7 +148,7 @@ public enum MenuBarStripLayout {
 public struct QuotaMetricValue: Equatable, Sendable {
     /// Short prefix ("S" for 5-hour, "W" for weekly, or nil for non-S/W single quotas).
     public let prefix: String?
-    /// Human-readable period label for the dropdown menu (e.g. "5 ч", "Неделя").
+    /// Human-readable period label for the dropdown menu (e.g. "5h", "Weekly").
     public let periodLabel: String?
     /// Rounded percentage bounded to 0...100.
     public let percent: Int
@@ -165,11 +166,8 @@ public struct QuotaMetricValue: Equatable, Sendable {
         "\(percent)%"
     }
 
-    public var labeledCompactText: String {
-        if let prefix {
-            return "\(prefix) \(percent)%"
-        }
-        return "\(percent)%"
+    public func formattedValue(showPercentSign: Bool) -> String {
+        showPercentSign ? "\(percent)%" : "\(percent)"
     }
 }
 
@@ -322,11 +320,11 @@ public enum QuotaPresentation {
         let content: ProviderDisplayContent
 
         if row.stale {
-            content = .warning(reason: "Нет связи (данные устарели)")
+            content = .warning(reason: "Offline (stale)")
         } else if row.connection == "signInRequired" {
-            content = .warning(reason: "Нужен вход")
+            content = .warning(reason: "Sign in required")
         } else if row.connection == "error" {
-            content = .warning(reason: "Ошибка обновления")
+            content = .warning(reason: "Refresh error")
         } else if row.connection == "waiting" || row.connection == "refreshing" {
             if let resolved = resolveConfirmedContent(from: row.quotas, mode: mode) {
                 content = resolved
@@ -335,9 +333,9 @@ public enum QuotaPresentation {
             }
         } else if row.connection == "connected" {
             content = resolveConfirmedContent(from: row.quotas, mode: mode)
-                ?? .warning(reason: "Нет данных квот")
+                ?? .warning(reason: "No quota data")
         } else {
-            content = .warning(reason: "Недоступно")
+            content = .warning(reason: "Unavailable")
         }
 
         return ProviderDisplayItem(
@@ -364,15 +362,15 @@ public enum QuotaPresentation {
 
         if let sessionQuota, let weeklyQuota {
             return .dual(
-                session: metric(from: sessionQuota, prefix: "S", periodLabel: "5 ч", mode: mode),
-                weekly: metric(from: weeklyQuota, prefix: "W", periodLabel: "Неделя", mode: mode)
+                session: metric(from: sessionQuota, prefix: "S", periodLabel: "5h", mode: mode),
+                weekly: metric(from: weeklyQuota, prefix: "W", periodLabel: "Weekly", mode: mode)
             )
         }
         if let sessionQuota {
-            return .single(metric(from: sessionQuota, prefix: "S", periodLabel: "5 ч", mode: mode))
+            return .single(metric(from: sessionQuota, prefix: "S", periodLabel: "5h", mode: mode))
         }
         if let weeklyQuota {
-            return .single(metric(from: weeklyQuota, prefix: "W", periodLabel: "Неделя", mode: mode))
+            return .single(metric(from: weeklyQuota, prefix: "W", periodLabel: "Weekly", mode: mode))
         }
         if let fallback = quotas.first {
             let trimmed = fallback.label.trimmingCharacters(in: .whitespacesAndNewlines)

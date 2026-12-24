@@ -33,17 +33,19 @@ final class QuotaPresentationTests: XCTestCase {
             mode: .remaining
         )
         XCTAssertEqual(remaining.map(\.id), ["grok", "codex", "copilot"])
-        XCTAssertEqual(remaining[0].content, .single(QuotaMetricValue(prefix: "W", periodLabel: "Неделя", percent: 30, isExhausted: false)))
+        XCTAssertEqual(remaining[0].content, .single(QuotaMetricValue(prefix: "W", periodLabel: "Weekly", percent: 30, isExhausted: false)))
         XCTAssertEqual(
             remaining[1].content,
             .dual(
-                session: QuotaMetricValue(prefix: "S", periodLabel: "5 ч", percent: 100, isExhausted: false),
-                weekly: QuotaMetricValue(prefix: "W", periodLabel: "Неделя", percent: 45, isExhausted: false)
+                session: QuotaMetricValue(prefix: "S", periodLabel: "5h", percent: 100, isExhausted: false),
+                weekly: QuotaMetricValue(prefix: "W", periodLabel: "Weekly", percent: 45, isExhausted: false)
             )
         )
         XCTAssertEqual(remaining[2].content, .single(QuotaMetricValue(prefix: nil, periodLabel: "Credits", percent: 75, isExhausted: false)))
         if case let .single(metric) = remaining[0].content {
             XCTAssertEqual(metric.compactText, "30%")
+            XCTAssertEqual(metric.formattedValue(showPercentSign: true), "30%")
+            XCTAssertEqual(metric.formattedValue(showPercentSign: false), "30")
         } else {
             XCTFail("Expected single metric")
         }
@@ -52,8 +54,8 @@ final class QuotaPresentationTests: XCTestCase {
         XCTAssertEqual(
             used.content,
             .dual(
-                session: QuotaMetricValue(prefix: "S", periodLabel: "5 ч", percent: 0, isExhausted: false),
-                weekly: QuotaMetricValue(prefix: "W", periodLabel: "Неделя", percent: 55, isExhausted: false)
+                session: QuotaMetricValue(prefix: "S", periodLabel: "5h", percent: 0, isExhausted: false),
+                weekly: QuotaMetricValue(prefix: "W", periodLabel: "Weekly", percent: 55, isExhausted: false)
             )
         )
     }
@@ -79,7 +81,7 @@ final class QuotaPresentationTests: XCTestCase {
         let errorRow = makeReading(id: "antigravity", name: "Antigravity", connection: "error", quotas: [])
 
         let zeroItem = QuotaPresentation.makeItem(from: realZero, mode: .remaining)
-        XCTAssertEqual(zeroItem.content, .single(QuotaMetricValue(prefix: "S", periodLabel: "5 ч", percent: 0, isExhausted: true)))
+        XCTAssertEqual(zeroItem.content, .single(QuotaMetricValue(prefix: "S", periodLabel: "5h", percent: 0, isExhausted: true)))
 
         for failing in [staleRow, authRow, errorRow] {
             if case .warning = QuotaPresentation.makeItem(from: failing, mode: .remaining).content {
@@ -174,16 +176,16 @@ final class QuotaPresentationTests: XCTestCase {
         XCTAssertEqual(
             items[0].content,
             .dual(
-                session: QuotaMetricValue(prefix: "S", periodLabel: "5 ч", percent: 100, isExhausted: false),
-                weekly: QuotaMetricValue(prefix: "W", periodLabel: "Неделя", percent: 80, isExhausted: false)
+                session: QuotaMetricValue(prefix: "S", periodLabel: "5h", percent: 100, isExhausted: false),
+                weekly: QuotaMetricValue(prefix: "W", periodLabel: "Weekly", percent: 80, isExhausted: false)
             )
         )
         XCTAssertEqual(items[1].iconID, "antigravity")
         XCTAssertEqual(
             items[1].content,
             .dual(
-                session: QuotaMetricValue(prefix: "S", periodLabel: "5 ч", percent: 96, isExhausted: false),
-                weekly: QuotaMetricValue(prefix: "W", periodLabel: "Неделя", percent: 87, isExhausted: false)
+                session: QuotaMetricValue(prefix: "S", periodLabel: "5h", percent: 96, isExhausted: false),
+                weekly: QuotaMetricValue(prefix: "W", periodLabel: "Weekly", percent: 87, isExhausted: false)
             )
         )
     }
@@ -211,7 +213,7 @@ final class QuotaPresentationTests: XCTestCase {
             measureLoading: { 10.0 }
         )
         XCTAssertTrue(compact.showsCompactMarkOnly)
-        XCTAssertEqual(compact.totalWidth, 27.0)
+        XCTAssertEqual(compact.totalWidth, 30.0)
         XCTAssertEqual(compact.compactMarkX, 6.0)
         XCTAssertTrue(compact.blocks.isEmpty)
 
@@ -240,21 +242,31 @@ final class QuotaPresentationTests: XCTestCase {
 
         XCTAssertFalse(strip.showsCompactMarkOnly)
         XCTAssertEqual(strip.blocks.count, 4)
-        // codex: "S 100%" (6*6=36) vs "W 45%" (5*6=30) -> metricWidth 36, blockWidth 15+4+36 = 55
+        // codex: "100%" (4*6=24) vs "45%" (3*6=18) -> metricWidth 24, blockWidth 18+4+24 = 46
         XCTAssertEqual(strip.blocks[0].x, 6.0)
-        XCTAssertEqual(strip.blocks[0].metricWidth, 36.0)
-        XCTAssertEqual(strip.blocks[0].width, 55.0)
-        // grok: "W 30%" (5*8=40) -> x = 6 + 55 + 10 = 71, blockWidth 15+4+40 = 59
-        XCTAssertEqual(strip.blocks[1].x, 71.0)
-        XCTAssertEqual(strip.blocks[1].width, 59.0)
-        // zai warning: metricWidth 13 -> x = 71 + 59 + 10 = 140, blockWidth 15+4+13 = 32
-        XCTAssertEqual(strip.blocks[2].x, 140.0)
-        XCTAssertEqual(strip.blocks[2].width, 32.0)
-        // claude loading: metricWidth 10 -> x = 140 + 32 + 10 = 182, blockWidth 15+4+10 = 29
-        XCTAssertEqual(strip.blocks[3].x, 182.0)
-        XCTAssertEqual(strip.blocks[3].width, 29.0)
-        // totalWidth = 182 + 29 + 6 = 217
-        XCTAssertEqual(strip.totalWidth, 217.0)
+        XCTAssertEqual(strip.blocks[0].metricWidth, 24.0)
+        XCTAssertEqual(strip.blocks[0].width, 46.0)
+        // grok: "30%" (3*8=24) -> x = 6 + 46 + 10 = 62, blockWidth 18+4+24 = 46
+        XCTAssertEqual(strip.blocks[1].x, 62.0)
+        XCTAssertEqual(strip.blocks[1].width, 46.0)
+        // zai warning: metricWidth 14 -> x = 62 + 46 + 10 = 118, blockWidth 18+4+14 = 36
+        XCTAssertEqual(strip.blocks[2].x, 118.0)
+        XCTAssertEqual(strip.blocks[2].width, 36.0)
+        // claude loading: metricWidth 10 -> x = 118 + 36 + 10 = 164, blockWidth 18+4+10 = 32
+        XCTAssertEqual(strip.blocks[3].x, 164.0)
+        XCTAssertEqual(strip.blocks[3].width, 32.0)
+        // totalWidth = 164 + 32 + 6 = 202
+        XCTAssertEqual(strip.totalWidth, 202.0)
+
+        let noPercentStrip = MenuBarStripLayout.compute(
+            items: [items[0]],
+            showPercentSign: false,
+            measureDual: { Double($0.count) * 6.0 },
+            measureSingle: { Double($0.count) * 8.0 },
+            measureLoading: { 10.0 }
+        )
+        // codex without "%": "100" (3*6=18) vs "45" (2*6=12) -> metricWidth 18
+        XCTAssertEqual(noPercentStrip.blocks[0].metricWidth, 18.0)
     }
 
     private func makeReading(

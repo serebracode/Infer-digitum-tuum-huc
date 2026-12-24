@@ -129,11 +129,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
         let lastUpdated = QuotaPresentation.latestSuccessfulFetch(in: rows)
 
-        indicator.update(menuBarItems, mode: settings.menuBarDisplayMode)
+        indicator.update(
+            menuBarItems,
+            mode: settings.menuBarDisplayMode,
+            showPercentSign: settings.showPercentSign
+        )
         quotaMenu.update(
             items: dropdownItems,
             lastUpdated: lastUpdated,
             isRefreshing: activeRefresh,
+            showPercentSign: settings.showPercentSign,
             target: self
         )
         connections.update(

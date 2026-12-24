@@ -13,10 +13,10 @@ enum RefreshCadence: Int, CaseIterable, Codable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .fiveMinutes: "5 мин"
-        case .tenMinutes: "10 мин"
-        case .fifteenMinutes: "15 мин"
-        case .thirtyMinutes: "30 мин"
+        case .fiveMinutes: "5 min"
+        case .tenMinutes: "10 min"
+        case .fifteenMinutes: "15 min"
+        case .thirtyMinutes: "30 min"
         }
     }
 
@@ -31,6 +31,7 @@ final class InferSettingsStore: ObservableObject {
         static let menuBarProviders = "menuBarProviders.v1"
         static let providerOrder = "providerOrder.v1"
         static let valueMode = "quotaValueMode.v1"
+        static let showPercentSign = "showPercentSign.v1"
         static let menuBarDisplayMode = "menuBarDisplayMode.v1"
         static let refreshCadence = "refreshCadence.v1"
         static let alertSettings = "quotaAlertSettings.v1"
@@ -62,6 +63,12 @@ final class InferSettingsStore: ObservableObject {
     @Published var valueMode: QuotaValueMode {
         didSet {
             defaults.set(valueMode.rawValue, forKey: Key.valueMode)
+        }
+    }
+
+    @Published var showPercentSign: Bool {
+        didSet {
+            defaults.set(showPercentSign, forKey: Key.showPercentSign)
         }
     }
 
@@ -178,6 +185,7 @@ final class InferSettingsStore: ObservableObject {
         self.providerOrder = initialOrder
         self.valueMode = defaults.string(forKey: Key.valueMode)
             .flatMap(QuotaValueMode.init(rawValue:)) ?? .remaining
+        self.showPercentSign = defaults.object(forKey: Key.showPercentSign) as? Bool ?? true
         self.menuBarDisplayMode = defaults.string(forKey: Key.menuBarDisplayMode)
             .flatMap(MenuBarDisplayMode.init(rawValue:)) ?? .alwaysExpanded
         self.refreshCadence = (defaults.object(forKey: Key.refreshCadence) as? Int)
@@ -253,14 +261,14 @@ final class InferSettingsStore: ObservableObject {
     func refreshLaunchAtLoginStatus() {
         guard isRunningFromAppBundle else {
             launchAtLoginEnabled = false
-            launchAtLoginMessage = "Доступно при запуске из Infer.app"
+            launchAtLoginMessage = "Available when launched from Inferro.app"
             return
         }
         let status = SMAppService.mainApp.status
         launchAtLoginEnabled = (status == .enabled)
         switch status {
         case .requiresApproval:
-            launchAtLoginMessage = "Требуется подтверждение в Системных настройках"
+            launchAtLoginMessage = "Approval required in System Settings"
         default:
             launchAtLoginMessage = nil
         }
@@ -269,7 +277,7 @@ final class InferSettingsStore: ObservableObject {
     func setLaunchAtLogin(_ enabled: Bool) {
         guard isRunningFromAppBundle else {
             launchAtLoginEnabled = false
-            launchAtLoginMessage = "Доступно при запуске из Infer.app"
+            launchAtLoginMessage = "Available when launched from Inferro.app"
             return
         }
         do {
@@ -281,7 +289,7 @@ final class InferSettingsStore: ObservableObject {
             refreshLaunchAtLoginStatus()
         } catch {
             refreshLaunchAtLoginStatus()
-            launchAtLoginMessage = "Не удалось изменить автозапуск"
+            launchAtLoginMessage = "Could not update Launch at Login"
         }
     }
 

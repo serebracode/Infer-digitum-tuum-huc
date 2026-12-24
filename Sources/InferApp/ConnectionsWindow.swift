@@ -2,8 +2,8 @@ import AppKit
 import QuotaCore
 import SwiftUI
 
-/// Native macOS Settings window for active providers (with standard + / − add/remove),
-/// drag-and-drop ordering, notifications, display mode, refresh cadence, and launch at login.
+/// Native macOS Settings window with three standard tabs:
+/// General, Providers, and About.
 @MainActor
 final class ConnectionsWindow: NSObject {
     private var window: NSWindow?
@@ -28,10 +28,9 @@ final class ConnectionsWindow: NSObject {
             let root = SettingsRootView(model: viewModel)
             let hosting = NSHostingController(rootView: root)
             let w = NSWindow(contentViewController: hosting)
-            w.title = "Настройки Inferro"
-            w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            w.setContentSize(NSSize(width: 480, height: 520))
-            w.minSize = NSSize(width: 430, height: 420)
+            w.title = "Inferro Settings"
+            w.styleMask = [.titled, .closable, .miniaturizable]
+            w.setContentSize(NSSize(width: 480, height: 470))
             w.isReleasedWhenClosed = false
             w.center()
             window = w
@@ -80,7 +79,7 @@ private struct SettingsRootView: View {
 
     var body: some View {
         if let settings = model.settings {
-            SettingsFormView(
+            SettingsTabContainer(
                 readings: model.readings,
                 settings: settings,
                 notificationsDenied: model.notificationsDenied,
@@ -95,13 +94,222 @@ private struct SettingsRootView: View {
     }
 }
 
-private struct SettingsFormView: View {
-    private static let thresholdOptions: [Int] = [10, 15, 20, 25, 30]
-
+private struct SettingsTabContainer: View {
     let readings: [ConnectionReading]
     @ObservedObject var settings: InferSettingsStore
     let notificationsDenied: Bool
     let onTestNotification: () -> Void
+    let onChanged: (_ needsRefresh: Bool) -> Void
+
+    var body: some View {
+        TabView {
+            GeneralSettingsTab(
+                settings: settings,
+                notificationsDenied: notificationsDenied,
+                onTestNotification: onTestNotification,
+                onChanged: onChanged
+            )
+            .tabItem {
+                Label("General", systemImage: "gearshape")
+            }
+
+            ProvidersSettingsTab(
+                readings: readings,
+                settings: settings,
+                onChanged: onChanged
+            )
+            .tabItem {
+                Label("Providers", systemImage: "square.stack.3d.up")
+            }
+
+            AboutSettingsTab()
+                .tabItem {
+                    Label("About", systemImage: "info.circle")
+                }
+        }
+        .frame(width: 480, height: 470)
+    }
+}
+
+private struct GeneralSettingsTab: View {
+    private static let thresholdOptions: [Int] = [10, 15, 20, 25, 30]
+
+    @ObservedObject var settings: InferSettingsStore
+    let notificationsDenied: Bool
+    let onTestNotification: () -> Void
+    let onChanged: (_ needsRefresh: Bool) -> Void
+
+    var body: some View {
+        Form {
+            Section("Menu Bar") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Picker(
+                        "Display mode",
+                        selection: Binding(
+                            get: { settings.menuBarDisplayMode },
+                            set: { newValue in
+                                settings.menuBarDisplayMode = newValue
+                                onChanged(false)
+                            }
+                        )
+                    ) {
+                        Text("Always expanded").tag(MenuBarDisplayMode.alwaysExpanded)
+                        Text("Compact (hover)").tag(MenuBarDisplayMode.compactHover)
+                    }
+                    .pickerStyle(.segmented)
+
+                    Text(
+                        settings.menuBarDisplayMode == .alwaysExpanded
+                            ? "Always shows the strip of selected providers (5-hour top, weekly bottom)."
+                            : "Shows only the compact mark at rest; expands inline on hover."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+
+                Picker(
+                    "Quota values",
+                    selection: Binding(
+                        get: { settings.valueMode },
+                        set: { newValue in
+                            settings.valueMode = newValue
+                            onChanged(false)
+                        }
+                    )
+                ) {
+                    Text("Remaining").tag(QuotaValueMode.remaining)
+                    Text("Used").tag(QuotaValueMode.used)
+                }
+                .pickerStyle(.segmented)
+
+                Toggle(
+                    "Show % sign",
+                    isOn: Binding(
+                        get: { settings.showPercentSign },
+                        set: { newValue in
+                            settings.showPercentSign = newValue
+                            onChanged(false)
+                        }
+                    )
+                )
+            }
+
+            Section("Refresh & Startup") {
+                Picker(
+                    "Auto-refresh",
+                    selection: Binding(
+                        get: { settings.refreshCadence },
+                        set: { newValue in
+                            settings.refreshCadence = newValue
+                            onChanged(false)
+                        }
+                    )
+                ) {
+                    ForEach(RefreshCadence.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle(
+                        "Launch at login",
+                        isOn: Binding(
+                            get: { settings.launchAtLoginEnabled },
+                            set: { newValue in
+                                settings.setLaunchAtLogin(newValue)
+                            }
+                        )
+                    )
+                    .disabled(!settings.isRunningFromAppBundle)
+
+                    if let message = settings.launchAtLoginMessage {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Section {
+                Toggle(
+                    "5-hour limits",
+                    isOn: Binding(
+                        get: { settings.alertSettings.sessionEnabled },
+                        set: { newValue in
+                            settings.alertSettings.sessionEnabled = newValue
+                            onChanged(false)
+                        }
+                    )
+                )
+
+                Toggle(
+                    "Weekly limits",
+                    isOn: Binding(
+                        get: { settings.alertSettings.weeklyEnabled },
+                        set: { newValue in
+                            settings.alertSettings.weeklyEnabled = newValue
+                            onChanged(false)
+                        }
+                    )
+                )
+
+                Picker(
+                    "Warn when remaining reaches",
+                    selection: Binding(
+                        get: { Int(settings.alertSettings.weeklyThresholdPercent.rounded()) },
+                        set: { newValue in
+                            settings.alertSettings.sessionThresholdPercent = Double(newValue)
+                            settings.alertSettings.weeklyThresholdPercent = Double(newValue)
+                            onChanged(false)
+                        }
+                    )
+                ) {
+                    ForEach(Self.thresholdOptions, id: \.self) { value in
+                        Text("\(value)%").tag(value)
+                    }
+                }
+                .disabled(!settings.alertSettings.isAnyEnabled)
+
+                HStack {
+                    if notificationsDenied {
+                        ProviderWarningIcon(size: 12)
+                        Text("Notifications are disabled in macOS System Settings.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open Settings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .controlSize(.small)
+                    } else {
+                        Text("Send a test notification")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Test") {
+                            onTestNotification()
+                        }
+                        .controlSize(.small)
+                        .disabled(!settings.isRunningFromAppBundle)
+                    }
+                }
+            } header: {
+                Text("Notifications")
+            } footer: {
+                Text("Sends one macOS notification per reset cycle when remaining headroom hits the threshold or 0%.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct ProvidersSettingsTab: View {
+    let readings: [ConnectionReading]
+    @ObservedObject var settings: InferSettingsStore
     let onChanged: (_ needsRefresh: Bool) -> Void
     @State private var dropTargetID: String?
 
@@ -111,84 +319,75 @@ private struct SettingsFormView: View {
         return order.compactMap { byID[$0] }
     }
 
-    /// Only providers currently added/active on this Mac.
     private var activeRows: [ConnectionReading] {
         orderedAllRows.filter { settings.enabledProviderIDs.contains($0.id) }
     }
 
-    /// Providers not yet added, offered in the native macOS "+" menu.
     private var availableToAdd: [ConnectionReading] {
         orderedAllRows.filter { !settings.enabledProviderIDs.contains($0.id) }
     }
 
     var body: some View {
         Form {
-            providersSection
-            notificationsSection
-            generalSection
+            Section {
+                if activeRows.isEmpty {
+                    Text("No active providers. Click Add… below to connect a service.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 6)
+                } else {
+                    HStack(spacing: 8) {
+                        Text("Provider")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("Order")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 48, alignment: .center)
+                        Text("Menu bar")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 60, alignment: .center)
+                        Spacer()
+                            .frame(width: 24)
+                    }
+
+                    ForEach(Array(activeRows.enumerated()), id: \.element.id) { index, row in
+                        providerRow(row, index: index, total: activeRows.count)
+                    }
+                }
+
+                HStack {
+                    Menu {
+                        ForEach(availableToAdd) { candidate in
+                            Button {
+                                settings.addProvider(candidate.id)
+                                onChanged(true)
+                            } label: {
+                                let suffix = candidate.installed == true ? " · detected" : ""
+                                Text("\(candidate.name)\(suffix)")
+                            }
+                        }
+                    } label: {
+                        Label("Add…", systemImage: "plus")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .disabled(availableToAdd.isEmpty)
+
+                    Spacer()
+                }
+                .padding(.top, 2)
+            } header: {
+                Text("Active Providers")
+            } footer: {
+                Text("Services found on this Mac are added automatically. Drag rows or use ↑↓ to reorder; toggle Menu bar to show or hide in the top strip.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 430, minHeight: 420)
-    }
-
-    private var providersSection: some View {
-        Section {
-            if activeRows.isEmpty {
-                Text("Нет добавленных провайдеров. Нажмите «Добавить…», чтобы подключить сервис.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 6)
-            } else {
-                HStack(spacing: 8) {
-                    Text("Провайдер")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("Порядок")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 48, alignment: .center)
-                    Text("В строке")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 60, alignment: .center)
-                    Spacer()
-                        .frame(width: 24)
-                }
-
-                ForEach(Array(activeRows.enumerated()), id: \.element.id) { index, row in
-                    providerRow(row, index: index, total: activeRows.count)
-                }
-            }
-
-            HStack {
-                Menu {
-                    ForEach(availableToAdd) { candidate in
-                        Button {
-                            settings.addProvider(candidate.id)
-                            onChanged(true)
-                        } label: {
-                            let suffix = candidate.installed == true ? " · найден" : ""
-                            Text("\(candidate.name)\(suffix)")
-                        }
-                    }
-                } label: {
-                    Label("Добавить…", systemImage: "plus")
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .disabled(availableToAdd.isEmpty)
-
-                Spacer()
-            }
-            .padding(.top, 2)
-        } header: {
-            Text("Провайдеры")
-        } footer: {
-            Text("Найденные на Маке сервисы добавляются автоматически. Перетаскивайте строки или используйте ↑↓, чтобы задать порядок; «В строке» выводит блок в строке меню.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
     }
 
     private func providerRow(_ row: ConnectionReading, index: Int, total: Int) -> some View {
@@ -199,9 +398,9 @@ private struct SettingsFormView: View {
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.tertiary)
-                .help("Перетащите для изменения порядка")
+                .help("Drag to reorder")
 
-            ProviderIconView(providerID: QuotaPresentation.iconID(for: row.id), size: 15)
+            ProviderIconView(providerID: QuotaPresentation.iconID(for: row.id), size: 16)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.name)
@@ -224,7 +423,7 @@ private struct SettingsFormView: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(index == 0)
-                .help("Поднять выше")
+                .help("Move up")
 
                 Button {
                     settings.moveProvider(row.id, by: 1, within: visibleIDs)
@@ -236,7 +435,7 @@ private struct SettingsFormView: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(index >= total - 1)
-                .help("Опустить ниже")
+                .help("Move down")
             }
             .frame(width: 48)
 
@@ -261,7 +460,7 @@ private struct SettingsFormView: View {
                     .frame(width: 24, height: 20)
             }
             .buttonStyle(.borderless)
-            .help("Убрать провайдер")
+            .help("Remove provider")
         }
         .padding(.vertical, 2)
         .padding(.horizontal, 4)
@@ -281,180 +480,27 @@ private struct SettingsFormView: View {
         }
     }
 
-    private var notificationsSection: some View {
-        Section {
-            Toggle(
-                "5-часовые лимиты (S)",
-                isOn: Binding(
-                    get: { settings.alertSettings.sessionEnabled },
-                    set: { newValue in
-                        settings.alertSettings.sessionEnabled = newValue
-                        onChanged(false)
-                    }
-                )
-            )
-
-            Toggle(
-                "Недельные лимиты (W)",
-                isOn: Binding(
-                    get: { settings.alertSettings.weeklyEnabled },
-                    set: { newValue in
-                        settings.alertSettings.weeklyEnabled = newValue
-                        onChanged(false)
-                    }
-                )
-            )
-
-            Picker(
-                "Порог предупреждения (остаток)",
-                selection: Binding(
-                    get: { Int(settings.alertSettings.weeklyThresholdPercent.rounded()) },
-                    set: { newValue in
-                        settings.alertSettings.sessionThresholdPercent = Double(newValue)
-                        settings.alertSettings.weeklyThresholdPercent = Double(newValue)
-                        onChanged(false)
-                    }
-                )
-            ) {
-                ForEach(Self.thresholdOptions, id: \.self) { value in
-                    Text("\(value)%").tag(value)
-                }
-            }
-            .disabled(!settings.alertSettings.isAnyEnabled)
-
-            HStack {
-                if notificationsDenied {
-                    ProviderWarningIcon(size: 12)
-                    Text("Уведомления отключены в Системных настройках macOS.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Открыть") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    }
-                    .controlSize(.small)
-                } else {
-                    Text("Проверить доставку системного уведомления")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Проверить") {
-                        onTestNotification()
-                    }
-                    .controlSize(.small)
-                    .disabled(!settings.isRunningFromAppBundle)
-                }
-            }
-        } header: {
-            Text("Уведомления")
-        } footer: {
-            Text("Присылает системное уведомление один раз за цикл, когда остаток опускается до порога или до 0%.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var generalSection: some View {
-        Section("Общие") {
-            VStack(alignment: .leading, spacing: 4) {
-                Picker(
-                    "Строка меню",
-                    selection: Binding(
-                        get: { settings.menuBarDisplayMode },
-                        set: { newValue in
-                            settings.menuBarDisplayMode = newValue
-                            onChanged(false)
-                        }
-                    )
-                ) {
-                    Text("Постоянно").tag(MenuBarDisplayMode.alwaysExpanded)
-                    Text("Компактный").tag(MenuBarDisplayMode.compactHover)
-                }
-                .pickerStyle(.segmented)
-
-                Text(
-                    settings.menuBarDisplayMode == .alwaysExpanded
-                        ? "Постоянно показывает ряд выбранных провайдеров с S/W."
-                        : "Постоянно видна только иконка Inferro; при наведении курсора блок расширяется в ряд провайдеров."
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-
-            Picker(
-                "Отображение квот",
-                selection: Binding(
-                    get: { settings.valueMode },
-                    set: { newValue in
-                        settings.valueMode = newValue
-                        onChanged(false)
-                    }
-                )
-            ) {
-                Text("Остаток %").tag(QuotaValueMode.remaining)
-                Text("Расход %").tag(QuotaValueMode.used)
-            }
-            .pickerStyle(.segmented)
-
-            Picker(
-                "Автообновление",
-                selection: Binding(
-                    get: { settings.refreshCadence },
-                    set: { newValue in
-                        settings.refreshCadence = newValue
-                        onChanged(false)
-                    }
-                )
-            ) {
-                ForEach(RefreshCadence.allCases) { option in
-                    Text(option.title).tag(option)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Toggle(
-                    "Запускать при входе в macOS",
-                    isOn: Binding(
-                        get: { settings.launchAtLoginEnabled },
-                        set: { newValue in
-                            settings.setLaunchAtLogin(newValue)
-                        }
-                    )
-                )
-                .disabled(!settings.isRunningFromAppBundle)
-
-                if let message = settings.launchAtLoginMessage {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
     private func statusText(for row: ConnectionReading) -> String {
         switch row.connection {
         case "connected":
             if let plan = row.plan, !plan.isEmpty {
-                return "Подключён · \(plan)"
+                return "Connected · \(plan)"
             }
-            return "Подключён"
+            return "Connected"
         case "notDetected":
-            return "Не найден"
+            return "Not detected"
         case "signInRequired":
-            return "Нужен вход"
+            return "Sign in required"
         case "stale":
-            return "Нет связи (устарело)"
+            return "Offline (stale)"
         case "error":
-            return "Ошибка"
+            return "Error"
         case "refreshing":
-            return "Обновление…"
+            return "Refreshing…"
         case "waiting":
-            return "Ожидание…"
+            return "Waiting…"
         case "disabled":
-            return "Выключен"
+            return "Disabled"
         default:
             return row.connection
         }
@@ -469,5 +515,71 @@ private struct SettingsFormView: View {
         default:
             return .secondary
         }
+    }
+}
+
+private struct AboutSettingsTab: View {
+    private var versionString: String {
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        return "Version \(short) (\(build))"
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Spacer(minLength: 8)
+
+            Image(nsImage: NSApplication.shared.applicationIconImage)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 76, height: 76)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+
+            VStack(spacing: 4) {
+                Text("Inferro")
+                    .font(.title2.weight(.semibold))
+                Text("Infer digitum tuum huc")
+                    .font(.subheadline.italic())
+                    .foregroundStyle(.secondary)
+                Text(versionString)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+
+            Text("Local, read-only macOS menu bar monitor for AI service quotas. No model generations, no telemetry, no local server.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 360)
+
+            Divider()
+                .frame(maxWidth: 320)
+
+            VStack(spacing: 6) {
+                Text("Design & Product: Denis Serebryakov")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("License: MIT · Built with QuotaCore")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                HStack(spacing: 16) {
+                    Link(
+                        "GitHub Repository",
+                        destination: URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc")!
+                    )
+                    Link(
+                        "Releases",
+                        destination: URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest")!
+                    )
+                }
+                .font(.caption)
+                .padding(.top, 2)
+            }
+
+            Spacer(minLength: 8)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

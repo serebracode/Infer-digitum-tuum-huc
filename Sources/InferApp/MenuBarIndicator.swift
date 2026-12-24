@@ -13,6 +13,7 @@ final class MenuBarIndicator {
     private var trackingView: HoverTrackingView?
     private var selectedItems: [ProviderDisplayItem] = []
     private var displayMode: MenuBarDisplayMode = .alwaysExpanded
+    private var showPercentSign = true
     private var isHoverExpanded = false
     private var isMenuOpen = false
     private var collapseWorkItem: DispatchWorkItem?
@@ -24,18 +25,26 @@ final class MenuBarIndicator {
 
     init() {
         item.button?.title = ""
-        item.button?.toolTip = "Inferro — лимиты AI-сервисов"
+        item.button?.toolTip = "Inferro — AI service quotas"
         installViewsIfNeeded()
-        update([], mode: .alwaysExpanded)
+        update([], mode: .alwaysExpanded, showPercentSign: true)
     }
 
-    func update(_ items: [ProviderDisplayItem], mode: MenuBarDisplayMode) {
-        if hasRenderedInitialState && selectedItems == items && displayMode == mode {
+    func update(
+        _ items: [ProviderDisplayItem],
+        mode: MenuBarDisplayMode,
+        showPercentSign: Bool = true
+    ) {
+        if hasRenderedInitialState
+            && selectedItems == items
+            && displayMode == mode
+            && self.showPercentSign == showPercentSign {
             return
         }
         hasRenderedInitialState = true
         selectedItems = items
         displayMode = mode
+        self.showPercentSign = showPercentSign
 
         if mode == .alwaysExpanded || items.isEmpty {
             collapseWorkItem?.cancel()
@@ -175,7 +184,7 @@ final class MenuBarIndicator {
             mode: displayMode,
             isHoverExpanded: isHoverExpanded
         )
-        let layout = stripView.computeLayout(for: visibleItems)
+        let layout = stripView.computeLayout(for: visibleItems, showPercentSign: showPercentSign)
         let width = CGFloat(layout.totalWidth)
         let height = button.bounds.height > 0 ? button.bounds.height : 22
         let frame = NSRect(x: 0, y: 0, width: width, height: height)
@@ -189,15 +198,15 @@ final class MenuBarIndicator {
         if trackingView?.frame != frame {
             trackingView?.frame = frame
         }
-        stripView.update(layout: layout)
+        stripView.update(layout: layout, showPercentSign: showPercentSign)
         trackingView?.updateTrackingAreas()
 
         if selectedItems.isEmpty {
-            button.toolTip = "Inferro — откройте меню для просмотра лимитов"
+            button.toolTip = "Inferro — open menu to view quotas"
             button.setAccessibilityTitle("Inferro")
         } else if displayMode == .compactHover && !isHoverExpanded {
-            button.toolTip = "Inferro — наведите для просмотра, нажмите для списка"
-            button.setAccessibilityTitle("Inferro — лимиты AI-сервисов")
+            button.toolTip = "Inferro — hover to preview, click for full list"
+            button.setAccessibilityTitle("Inferro — AI service quotas")
         } else {
             let names = selectedItems.map(\.name).joined(separator: " · ")
             button.toolTip = names
@@ -209,9 +218,7 @@ final class MenuBarIndicator {
 /// Pure AppKit view drawing the menu bar strip directly via CoreGraphics + NSString
 /// without SwiftUI hosting, avoiding AttributeGraph/Metal startup cost and layout recursion.
 private final class MenuBarStripNSView: NSView {
-    private static let dualLabelFont = NSFont.systemFont(ofSize: 8.0, weight: .semibold)
-    private static let dualFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
-    private static let singleLabelFont = NSFont.systemFont(ofSize: 8.0, weight: .semibold)
+    private static let dualFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .semibold)
     private static let singleFont = NSFont.monospacedDigitSystemFont(ofSize: 12.0, weight: .medium)
     private static let loadingFont = NSFont.systemFont(ofSize: 12.0, weight: .medium)
 
@@ -219,6 +226,7 @@ private final class MenuBarStripNSView: NSView {
     private static let singleMeasureAttributes: [NSAttributedString.Key: Any] = [.font: singleFont]
     private static let loadingMeasureAttributes: [NSAttributedString.Key: Any] = [.font: loadingFont]
 
+    private var showPercentSign = true
     private var layout = MenuBarStripLayout.compute(
         items: [],
         measureDual: { _ in 0 },
@@ -238,9 +246,13 @@ private final class MenuBarStripNSView: NSView {
         needsDisplay = true
     }
 
-    func computeLayout(for items: [ProviderDisplayItem]) -> MenuBarStripLayout.Result {
+    func computeLayout(
+        for items: [ProviderDisplayItem],
+        showPercentSign: Bool
+    ) -> MenuBarStripLayout.Result {
         MenuBarStripLayout.compute(
             items: items,
+            showPercentSign: showPercentSign,
             measureDual: { text in
                 Double((text as NSString).size(withAttributes: Self.dualMeasureAttributes).width)
             },
@@ -253,8 +265,9 @@ private final class MenuBarStripNSView: NSView {
         )
     }
 
-    func update(layout: MenuBarStripLayout.Result) {
+    func update(layout: MenuBarStripLayout.Result, showPercentSign: Bool) {
         self.layout = layout
+        self.showPercentSign = showPercentSign
         needsDisplay = true
     }
 
@@ -282,17 +295,9 @@ private final class MenuBarStripNSView: NSView {
             return
         }
 
-        let dualLabelAttrs: [NSAttributedString.Key: Any] = [
-            .font: Self.dualLabelFont,
-            .foregroundColor: secondaryColor
-        ]
         let dualAttrs: [NSAttributedString.Key: Any] = [
             .font: Self.dualFont,
             .foregroundColor: primaryColor
-        ]
-        let singleLabelAttrs: [NSAttributedString.Key: Any] = [
-            .font: Self.singleLabelFont,
-            .foregroundColor: secondaryColor
         ]
         let singleAttrs: [NSAttributedString.Key: Any] = [
             .font: Self.singleFont,
@@ -318,45 +323,29 @@ private final class MenuBarStripNSView: NSView {
             )
 
             let metricX = CGFloat(block.metricX)
-            let metricWidth = CGFloat(block.metricWidth)
 
             switch block.item.content {
             case let .dual(session, weekly):
-                let topLabel = "S" as NSString
-                let bottomLabel = "W" as NSString
-                let topValue = "\(session.percent)%" as NSString
-                let bottomValue = "\(weekly.percent)%" as NSString
+                let topValue = session.formattedValue(showPercentSign: showPercentSign) as NSString
+                let bottomValue = weekly.formattedValue(showPercentSign: showPercentSign) as NSString
                 let topSize = topValue.size(withAttributes: dualAttrs)
                 let bottomSize = bottomValue.size(withAttributes: dualAttrs)
-                let labelHeight = topLabel.size(withAttributes: dualLabelAttrs).height
                 let lineGap: CGFloat = -1.5
                 let totalHeight = topSize.height + bottomSize.height + lineGap
                 let startY = floor((bounds.height - totalHeight) / 2.0)
-                let labelYOffset = floor((topSize.height - labelHeight) / 2.0)
 
-                // Left-aligned S / W micro labels (8pt) + right-aligned tabular percentages (8.5pt).
-                topLabel.draw(at: NSPoint(x: metricX, y: startY + labelYOffset), withAttributes: dualLabelAttrs)
-                let topValueX = metricX + max(9, metricWidth - topSize.width)
-                topValue.draw(at: NSPoint(x: topValueX, y: startY), withAttributes: dualAttrs)
-
-                let bottomY = startY + topSize.height + lineGap
-                bottomLabel.draw(at: NSPoint(x: metricX, y: bottomY + labelYOffset), withAttributes: dualLabelAttrs)
-                let bottomValueX = metricX + max(9, metricWidth - bottomSize.width)
-                bottomValue.draw(at: NSPoint(x: bottomValueX, y: bottomY), withAttributes: dualAttrs)
+                // Left-aligned stacked tabular figures (5-hour top, weekly bottom).
+                topValue.draw(at: NSPoint(x: metricX, y: startY), withAttributes: dualAttrs)
+                bottomValue.draw(
+                    at: NSPoint(x: metricX, y: startY + topSize.height + lineGap),
+                    withAttributes: dualAttrs
+                )
 
             case let .single(metric):
-                let valueText = "\(metric.percent)%" as NSString
+                let valueText = metric.formattedValue(showPercentSign: showPercentSign) as NSString
                 let valueSize = valueText.size(withAttributes: singleAttrs)
                 let valueY = floor((bounds.height - valueSize.height) / 2.0)
-                if let prefix = metric.prefix {
-                    let prefixText = prefix as NSString
-                    let prefixSize = prefixText.size(withAttributes: singleLabelAttrs)
-                    let prefixY = floor((bounds.height - prefixSize.height) / 2.0)
-                    prefixText.draw(at: NSPoint(x: metricX, y: prefixY), withAttributes: singleLabelAttrs)
-                    valueText.draw(at: NSPoint(x: metricX + prefixSize.width + 2.0, y: valueY), withAttributes: singleAttrs)
-                } else {
-                    valueText.draw(at: NSPoint(x: metricX, y: valueY), withAttributes: singleAttrs)
-                }
+                valueText.draw(at: NSPoint(x: metricX, y: valueY), withAttributes: singleAttrs)
 
             case .warning:
                 if let warning = ProviderIconDrawing.warningTriangleImage(

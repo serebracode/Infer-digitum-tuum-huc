@@ -18,11 +18,11 @@
 
 - **Три нативные поверхности:** строка меню (`MenuBarIndicator`), выпадающий список по клику (`QuotaMenu`) и окно «Настройки Inferro» (`ConnectionsWindow`) с поддержкой светлой и тёмной тем macOS.
 - **Два режима строки меню:**
-  - **Постоянно** — ряд выбранных провайдеров с реальными монохромными логотипами и компактными метками `S` (5 часов) / `W` (неделя). Одиночный лимит отображается в одну строку по центру.
+  - **Постоянно** — ряд выбранных провайдеров с нативными монохромными логотипами (18 pt) и левым выравниванием цифр (верхнее число — 5 часов, нижнее — неделя; знак `%` настраивается). Одиночный лимит отображается в одну строку по центру.
   - **Компактный** — в покое видна только вертикальная мандорла; при наведении курсора блок расширяется горизонтально в ряд провайдеров, по клику открывается полный список.
 - **Встроенный пул Claude в Antigravity:** если Antigravity возвращает пул Claude (`claudePool` / `claudePoolWeekly`), он отображается отдельным пунктом **Claude (Antigravity)** со своим логотипом и настраивается независимо.
 - **Честные статусы:** реальное исчерпание отображается как `0%`; ошибка сети, истёкшая авторизация или `stale` показываются жёлтым треугольником предупреждения.
-- **Гибкие настройки:** автообнаружение локальных подключений (в списке только найденные сервисы + нативное добавление «+ Добавить…» и удаление «−»), порядок провайдеров (перетаскивание и стрелки `↑`/`↓`), флажок «В строке», режим «Остаток %» / «Расход %», интервал автообновления (5 / 10 / 15 / 30 мин), опциональный автозапуск (`SMAppService`).
+- **Гибкие настройки (3 вкладки — General, Providers, About):** автообнаружение локальных подключений (в списке только найденные сервисы + нативное добавление `+ Add…` и удаление `−`), порядок провайдеров (перетаскивание и стрелки `↑`/`↓`), переключение знака `%`, режим «Remaining / Used», интервал автообновления (5–30 мин), опциональный автозапуск (`SMAppService`). Интерфейс приложения на английском языке.
 - **Уведомления macOS:** отдельные оповещения для 5-часовых (`S`) и недельных (`W`) лимитов при снижении остатка до порога (по умолчанию ≤ 20%) или до `0%`, один раз за цикл сброса.
 
 ## Приватность
@@ -43,10 +43,10 @@ Inferro читает только документированные локал�
 
 ### Highlights
 
-- **Two menu bar modes:** *Always expanded* strip with monochrome brand logos and compact `S` (5-hour) / `W` (weekly) labels, or *Compact* vertical mandorla that expands inline on hover. Clicking opens the full dropdown list with period labels and last successful refresh timestamp.
+- **Two menu bar modes:** *Always expanded* strip with native-sized (18 pt) monochrome brand logos and left-aligned stacked figures (top = 5-hour, bottom = weekly, optional `%` sign), or *Compact* vertical mandorla that expands inline on hover. Clicking opens the full dropdown list with bold percentage values and inline last-updated timestamp on the **Refresh** row.
 - **Antigravity built-in Claude pool:** automatically surfaced as a separate **Claude (Antigravity)** entry with its own `S`/`W` limits and independent ordering/visibility.
 - **Honest error states:** genuine exhaustion renders as `0%`; network, auth, or `stale` states show a yellow warning triangle rather than `0%` or `100%`.
-- **Native Settings & alerts:** auto-detects installed tools (only active providers appear in the list; add/remove others via native `+` / `−`), drag-and-drop and arrow reordering, Remaining/Used mode, 5–30 min refresh cadence, optional Launch at Login (`SMAppService`), and per-cycle macOS notifications for low 5-hour and weekly quotas.
+- **Native 3-tab Settings (General, Providers, About) & alerts:** auto-detects installed tools (only active providers appear; add/remove others via native `+` / `−`), drag-and-drop and arrow reordering, optional `%` sign, Remaining/Used mode, 5–30 min refresh cadence, optional Launch at Login (`SMAppService`), and per-cycle macOS notifications for low 5-hour and weekly quotas.
 - **Documentation:** [User Guide (EN)](docs/USER-GUIDE.en.md) · [Developer & Architecture Guide (EN)](docs/architecture.en.md) · [Upstream Provider Contracts](docs/upstream-provider-contracts.md).
 
 ---

@@ -2,53 +2,42 @@ import AppKit
 import QuotaCore
 import SwiftUI
 
-/// Native dropdown menu surface:
-/// monochrome provider rows with clear period labels (or single value / warning triangle),
-/// last successful update timestamp, Refresh, Settings, and Quit.
+/// Native dropdown menu surface in English:
+/// builds provider rows lazily on `prepareForOpen()` and releases SwiftUI hosting views
+/// on `releaseAfterClose()` to keep idle memory footprint minimal.
 @MainActor
 final class QuotaMenu {
     let menu = NSMenu()
-    private static let rowWidth: CGFloat = 276
+    private static let rowWidth: CGFloat = 264
 
-    private var items: [ProviderDisplayItem] = []
-    private var lastUpdated: Date?
-    private var isRefreshing = false
-    private weak var target: AppController?
+    private var latestItems: [ProviderDisplayItem] = []
+    private var latestUpdated: Date?
+    private var latestIsRefreshing = false
+    private var latestShowPercentSign = true
+    private weak var latestTarget: AppController?
     private var isOpen = false
-
-    private static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.dateFormat = "HH:mm"
-        return formatter
-    }()
-
-    private static let dateTimeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.dateFormat = "d MMM, HH:mm"
-        return formatter
-    }()
 
     func update(
         items: [ProviderDisplayItem],
         lastUpdated: Date?,
         isRefreshing: Bool,
+        showPercentSign: Bool,
         target: AppController
     ) {
-        self.items = items
-        self.lastUpdated = lastUpdated
-        self.isRefreshing = isRefreshing
-        self.target = target
+        latestItems = items
+        latestUpdated = lastUpdated
+        latestIsRefreshing = isRefreshing
+        latestShowPercentSign = showPercentSign
+        latestTarget = target
 
         if isOpen {
-            rebuildItems()
+            rebuildMenu()
         }
     }
 
     func prepareForOpen() {
         isOpen = true
-        rebuildItems()
+        rebuildMenu()
     }
 
     func releaseAfterClose() {
@@ -56,66 +45,67 @@ final class QuotaMenu {
         menu.removeAllItems()
     }
 
-    private func rebuildItems() {
+    private func rebuildMenu() {
         menu.removeAllItems()
 
-        if items.isEmpty {
-            let empty = NSMenuItem(title: "Нет подключённых провайдеров", action: nil, keyEquivalent: "")
+        if latestItems.isEmpty {
+            let empty = NSMenuItem(title: "No connected providers", action: nil, keyEquivalent: "")
             empty.isEnabled = false
             menu.addItem(empty)
         } else {
-            for item in items {
-                menu.addItem(makeProviderMenuItem(item))
+            for item in latestItems {
+                menu.addItem(makeProviderMenuItem(item, showPercentSign: latestShowPercentSign))
             }
         }
 
         menu.addItem(.separator())
 
-        let statusTitle: String
-        if isRefreshing && lastUpdated == nil {
-            statusTitle = "Обновление…"
-        } else if let lastUpdated {
-            statusTitle = "Обновлено: \(Self.formatTimestamp(lastUpdated))"
+        let refreshTitle: String
+        if latestIsRefreshing {
+            refreshTitle = "Refreshing…"
+        } else if let lastUpdated = latestUpdated {
+            refreshTitle = "Refresh · Updated \(Self.formatTimestamp(lastUpdated))"
         } else {
-            statusTitle = "Ещё не обновлялось"
+            refreshTitle = "Refresh"
         }
-        let updatedItem = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
-        updatedItem.isEnabled = false
-        menu.addItem(updatedItem)
-
         let refreshItem = NSMenuItem(
-            title: isRefreshing ? "Обновление…" : "Обновить",
+            title: refreshTitle,
             action: #selector(AppController.refreshAction),
             keyEquivalent: "r"
         )
-        refreshItem.target = target
-        refreshItem.isEnabled = !isRefreshing
+        refreshItem.target = latestTarget
+        refreshItem.isEnabled = !latestIsRefreshing
         menu.addItem(refreshItem)
 
         menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(
-            title: "Настройки…",
+            title: "Settings…",
             action: #selector(AppController.showConnections),
             keyEquivalent: ","
         )
-        settingsItem.target = target
+        settingsItem.target = latestTarget
         menu.addItem(settingsItem)
 
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(
-            title: "Выход",
+            title: "Quit",
             action: #selector(AppController.quit),
             keyEquivalent: "q"
         )
-        quitItem.target = target
+        quitItem.target = latestTarget
         menu.addItem(quitItem)
     }
 
-    private func makeProviderMenuItem(_ item: ProviderDisplayItem) -> NSMenuItem {
+    private func makeProviderMenuItem(
+        _ item: ProviderDisplayItem,
+        showPercentSign: Bool
+    ) -> NSMenuItem {
         let menuItem = NSMenuItem()
-        let view = NSHostingView(rootView: DropdownProviderRowView(item: item))
+        let view = NSHostingView(
+            rootView: DropdownProviderRowView(item: item, showPercentSign: showPercentSign)
+        )
         view.frame = NSRect(x: 0, y: 0, width: Self.rowWidth, height: 28)
         menuItem.view = view
         return menuItem
@@ -123,29 +113,41 @@ final class QuotaMenu {
 
     private static func formatTimestamp(_ date: Date) -> String {
         let calendar = Calendar.current
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         if calendar.isDateInToday(date) {
-            return "сегодня, \(timeFormatter.string(from: date))"
+            formatter.dateFormat = "HH:mm"
+            return formatter.string(from: date)
         } else if calendar.isDateInYesterday(date) {
-            return "вчера, \(timeFormatter.string(from: date))"
+            formatter.dateFormat = "HH:mm"
+            return "Yesterday \(formatter.string(from: date))"
         } else {
-            return dateTimeFormatter.string(from: date)
+            formatter.dateFormat = "MMM d, HH:mm"
+            return formatter.string(from: date)
         }
     }
 }
 
 private struct DropdownProviderRowView: View {
     let item: ProviderDisplayItem
+    let showPercentSign: Bool
 
     var body: some View {
         HStack(spacing: 10) {
-            ProviderIconView(providerID: item.iconID, size: 15)
+            ProviderIconView(providerID: item.iconID, size: 17)
                 .help(item.name)
 
             switch item.content {
             case let .dual(session, weekly):
                 HStack(spacing: 14) {
-                    metricCluster(label: session.periodLabel ?? "5 ч", percent: session.percent)
-                    metricCluster(label: weekly.periodLabel ?? "Неделя", percent: weekly.percent)
+                    metricCluster(
+                        label: session.periodLabel ?? "5h",
+                        value: session.formattedValue(showPercentSign: showPercentSign)
+                    )
+                    metricCluster(
+                        label: weekly.periodLabel ?? "Weekly",
+                        value: weekly.formattedValue(showPercentSign: showPercentSign)
+                    )
                 }
                 Spacer(minLength: 0)
 
@@ -153,11 +155,11 @@ private struct DropdownProviderRowView: View {
                 HStack(spacing: 5) {
                     if let label = metric.periodLabel {
                         Text(label)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 12, weight: .regular))
                             .foregroundStyle(.secondary)
                     }
-                    Text("\(metric.percent)%")
-                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                    Text(metric.formattedValue(showPercentSign: showPercentSign))
+                        .font(.system(size: 13, weight: .bold).monospacedDigit())
                         .foregroundStyle(.primary)
                 }
                 Spacer(minLength: 0)
@@ -174,28 +176,26 @@ private struct DropdownProviderRowView: View {
                 Spacer(minLength: 0)
 
             case .loading:
-                Text("Обновление…")
+                Text("Refreshing…")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, 14)
-        .frame(width: 276, height: 28, alignment: .leading)
+        .frame(width: 264, height: 28, alignment: .leading)
         .help(item.name)
     }
 
-    private func metricCluster(label: String, percent: Int) -> some View {
+    private func metricCluster(label: String, value: String) -> some View {
         HStack(spacing: 5) {
             Text(label)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Text("\(percent)%")
-                .font(.system(size: 13, weight: .medium).monospacedDigit())
+            Text(value)
+                .font(.system(size: 13, weight: .bold).monospacedDigit())
                 .foregroundStyle(.primary)
-                .frame(minWidth: 38, alignment: .leading)
-                .lineLimit(1)
+                .frame(minWidth: 36, alignment: .leading)
         }
     }
 }
