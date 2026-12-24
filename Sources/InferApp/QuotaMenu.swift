@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 final class QuotaMenu {
     let menu = NSMenu()
-    private static let rowWidth: CGFloat = 312
+    private static let rowWidth: CGFloat = 336
 
     private var latestItems: [ProviderDisplayItem] = []
     private var latestUpdated: Date?
@@ -104,7 +104,6 @@ final class QuotaMenu {
         let view = NSHostingView(
             rootView: DropdownProviderRowView(
                 item: item,
-                showPercentSign: showPercentSign,
                 language: language,
                 width: Self.rowWidth
             )
@@ -207,7 +206,6 @@ private struct DropdownRefreshRowView: View {
 
 private struct DropdownProviderRowView: View {
     let item: ProviderDisplayItem
-    let showPercentSign: Bool
     let language: AppLanguage
     let width: CGFloat
 
@@ -224,6 +222,7 @@ private struct DropdownProviderRowView: View {
                 .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
+                .truncationMode(.tail)
 
             Spacer(minLength: 10)
 
@@ -231,23 +230,25 @@ private struct DropdownProviderRowView: View {
             case let .dual(session, weekly):
                 HStack(spacing: 4) {
                     valueWithUnit(
-                        value: session.formattedValue(showPercentSign: showPercentSign),
+                        value: session.formattedValue(showPercentSign: true),
                         unit: shortUnit(for: session.periodLabel ?? "5h")
                     )
                     Text("/")
                         .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(.tertiary)
                     valueWithUnit(
-                        value: weekly.formattedValue(showPercentSign: showPercentSign),
+                        value: weekly.formattedValue(showPercentSign: true),
                         unit: shortUnit(for: weekly.periodLabel ?? "Weekly")
                     )
                 }
+                .fixedSize(horizontal: true, vertical: false)
 
             case let .single(metric):
                 valueWithUnit(
-                    value: metric.formattedValue(showPercentSign: showPercentSign),
+                    value: metric.formattedValue(showPercentSign: true),
                     unit: metric.periodLabel.map(shortUnit(for:))
                 )
+                .fixedSize(horizontal: true, vertical: false)
 
             case let .warning(reason):
                 HStack(spacing: 5) {
@@ -274,12 +275,15 @@ private struct DropdownProviderRowView: View {
             Text(value)
                 .font(.system(size: 13, weight: .regular).monospacedDigit())
                 .foregroundStyle(.primary)
+                .lineLimit(1)
             if let unit {
                 Text(unit)
                     .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func shortUnit(for raw: String) -> String {

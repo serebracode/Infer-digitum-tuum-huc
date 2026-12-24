@@ -75,14 +75,22 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             let request = UNNotificationRequest(
                 identifier: "inferro.test.\(UUID().uuidString)",
                 content: content,
-                trigger: nil
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: 0.2, repeats: false)
             )
             try await center.add(request)
+            let updated = await center.notificationSettings()
+            if updated.alertStyle == .none {
+                return L10n.t(
+                    "Sent to Notification Center (enable Banners in System Settings).",
+                    "Отправлено в Центр уведомлений (включите «Баннеры» в Системных настройках).",
+                    lang: language
+                )
+            }
             return L10n.t("Test notification sent.", "Тестовое уведомление отправлено.", lang: language)
         } catch {
             return L10n.t(
-                "Failed to send: \(error.localizedDescription)",
-                "Не удалось отправить: \(error.localizedDescription)",
+                "Notifications blocked by macOS — install Inferro.app in Applications and allow Notifications.",
+                "Уведомления заблокированы macOS — перенесите Inferro.app в Программы и разрешите уведомления.",
                 lang: language
             )
         }
@@ -110,7 +118,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .sound])
+        completionHandler([.banner, .list, .sound])
     }
 
     static func title(for alert: QuotaAlert) -> String {

@@ -213,7 +213,7 @@ final class QuotaPresentationTests: XCTestCase {
             measureLoading: { 10.0 }
         )
         XCTAssertTrue(compact.showsCompactMarkOnly)
-        XCTAssertEqual(compact.totalWidth, 30.0)
+        XCTAssertEqual(compact.totalWidth, 33.0)
         XCTAssertEqual(compact.compactMarkX, 6.0)
         XCTAssertTrue(compact.blocks.isEmpty)
 
@@ -242,21 +242,21 @@ final class QuotaPresentationTests: XCTestCase {
 
         XCTAssertFalse(strip.showsCompactMarkOnly)
         XCTAssertEqual(strip.blocks.count, 4)
-        // codex: "100%" (4*6=24) vs "45%" (3*6=18) -> metricWidth 24, blockWidth 18+4+24 = 46
+        // codex: "100%" (4*6=24) vs "45%" (3*6=18) -> metricWidth 24, blockWidth 21+4+24 = 49
         XCTAssertEqual(strip.blocks[0].x, 6.0)
         XCTAssertEqual(strip.blocks[0].metricWidth, 24.0)
-        XCTAssertEqual(strip.blocks[0].width, 46.0)
-        // grok: "30%" (3*8=24) -> x = 6 + 46 + 10 = 62, blockWidth 18+4+24 = 46
-        XCTAssertEqual(strip.blocks[1].x, 62.0)
-        XCTAssertEqual(strip.blocks[1].width, 46.0)
-        // zai warning: metricWidth 14 -> x = 62 + 46 + 10 = 118, blockWidth 18+4+14 = 36
-        XCTAssertEqual(strip.blocks[2].x, 118.0)
-        XCTAssertEqual(strip.blocks[2].width, 36.0)
-        // claude loading: metricWidth 10 -> x = 118 + 36 + 10 = 164, blockWidth 18+4+10 = 32
-        XCTAssertEqual(strip.blocks[3].x, 164.0)
-        XCTAssertEqual(strip.blocks[3].width, 32.0)
-        // totalWidth = 164 + 32 + 6 = 202
-        XCTAssertEqual(strip.totalWidth, 202.0)
+        XCTAssertEqual(strip.blocks[0].width, 49.0)
+        // grok: "30%" (3*8=24) -> x = 6 + 49 + 10 = 65, blockWidth 21+4+24 = 49
+        XCTAssertEqual(strip.blocks[1].x, 65.0)
+        XCTAssertEqual(strip.blocks[1].width, 49.0)
+        // zai warning: metricWidth 14 -> x = 65 + 49 + 10 = 124, blockWidth 21+4+14 = 39
+        XCTAssertEqual(strip.blocks[2].x, 124.0)
+        XCTAssertEqual(strip.blocks[2].width, 39.0)
+        // claude loading: metricWidth 10 -> x = 124 + 39 + 10 = 173, blockWidth 21+4+10 = 35
+        XCTAssertEqual(strip.blocks[3].x, 173.0)
+        XCTAssertEqual(strip.blocks[3].width, 35.0)
+        // totalWidth = 173 + 35 + 6 = 214
+        XCTAssertEqual(strip.totalWidth, 214.0)
 
         let noPercentStrip = MenuBarStripLayout.compute(
             items: [items[0]],

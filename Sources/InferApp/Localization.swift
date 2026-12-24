@@ -68,4 +68,88 @@ enum L10n {
         default: return connection
         }
     }
+
+    /// Documented local setup instructions per provider (read-only; Inferro never stores API keys).
+    static func providerSetupGuide(for id: String, lang: AppLanguage) -> String {
+        switch id {
+        case "claude":
+            return t(
+                "Sign in to Claude Code (`claude` in Terminal). Inferro reads the existing local Claude Code session automatically.",
+                "Войдите в Claude Code (`claude` в Терминале). Inferro автоматически считывает локальную сессию Claude Code.",
+                lang: lang
+            )
+        case "codex":
+            return t(
+                "Sign in to Codex CLI (`codex login`). Inferro reads `~/.codex` / `~/.config/codex` automatically.",
+                "Войдите в Codex CLI (`codex login`). Inferro автоматически считывает `~/.codex` / `~/.config/codex`.",
+                lang: lang
+            )
+        case "antigravity":
+            return t(
+                "Install Antigravity CLI 1.5.22+ and sign in (`agy login`). Inferro runs `agy usage --json` in read-only mode.",
+                "Установите Antigravity CLI 1.5.22+ и войдите (`agy login`). Inferro вызывает `agy usage --json` только на чтение.",
+                lang: lang
+            )
+        case "antigravity.claude":
+            return t(
+                "Uses the built-in Claude pool reported by Antigravity (`agy usage --json`). Sign in via `agy login`.",
+                "Использует встроенный пул Claude из Antigravity (`agy usage --json`). Авторизация через `agy login`.",
+                lang: lang
+            )
+        case "zai":
+            return t(
+                "Set `ZAI_API_KEY` in your shell or configure your Z.ai Coding Plan key in Claude Code / OpenCode settings. Inferro never stores keys.",
+                "Задайте `ZAI_API_KEY` в окружении или укажите ключ Z.ai Coding Plan в настройках Claude Code / OpenCode. Inferro не хранит ключи.",
+                lang: lang
+            )
+        case "cursor":
+            return t(
+                "Install and sign in to Cursor.app. Inferro reads local Cursor state automatically.",
+                "Установите Cursor.app и войдите в аккаунт. Inferro автоматически считывает локальное состояние Cursor.",
+                lang: lang
+            )
+        case "copilot":
+            return t(
+                "Sign in to GitHub Copilot in your editor or CLI (`~/.config/github-copilot`).",
+                "Войдите в GitHub Copilot в редакторе или CLI (`~/.config/github-copilot`).",
+                lang: lang
+            )
+        case "devin":
+            return t(
+                "Install and sign in to Devin (`~/.local/share/devin` or Devin.app).",
+                "Установите Devin и войдите в аккаунт (`~/.local/share/devin` или Devin.app).",
+                lang: lang
+            )
+        case "grok":
+            return t(
+                "Configure Grok CLI in `~/.grok` and sign in.",
+                "Настройте Grok CLI в `~/.grok` и выполните вход.",
+                lang: lang
+            )
+        case "kiro":
+            return t(
+                "Sign in to Kiro or `kiro-cli` (`~/.aws/sso/cache/kiro-auth-token.json`).",
+                "Войдите в Kiro или `kiro-cli` (`~/.aws/sso/cache/kiro-auth-token.json`).",
+                lang: lang
+            )
+        case "commandCode":
+            return t(
+                "Install and sign in to Command Code CLI (`~/.commandcode`).",
+                "Установите Command Code CLI и выполните вход (`~/.commandcode`).",
+                lang: lang
+            )
+        case "tokenHarbor":
+            return t(
+                "Configure your Token Harbor key in your local coding tool environment.",
+                "Укажите ключ Token Harbor в локальном окружении вашего инструмента разработки.",
+                lang: lang
+            )
+        default:
+            return t(
+                "Sign in to the provider's official local app or CLI; Inferro detects it automatically.",
+                "Войдите в официальное приложение или CLI провайдера — Inferro обнаружит его автоматически.",
+                lang: lang
+            )
+        }
+    }
 }

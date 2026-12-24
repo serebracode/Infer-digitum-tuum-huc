@@ -243,7 +243,7 @@ private struct GeneralSettingsTab: View {
                 .pickerStyle(.menu)
 
                 Picker(
-                    L10n.t("Display mode", "Режим отображения", lang: lang),
+                    L10n.t("View", "Вид", lang: lang),
                     selection: Binding(
                         get: { settings.menuBarDisplayMode },
                         set: { newValue in
@@ -252,12 +252,13 @@ private struct GeneralSettingsTab: View {
                         }
                     )
                 ) {
-                    Text(L10n.t("Always expanded", "Постоянно", lang: lang))
+                    Text(L10n.t("Expanded", "Развёрнутый", lang: lang))
                         .tag(MenuBarDisplayMode.alwaysExpanded)
-                    Text(L10n.t("Compact (hover)", "Компактный (по наведению)", lang: lang))
+                    Text(L10n.t("Compact", "Компактный", lang: lang))
                         .tag(MenuBarDisplayMode.compactHover)
                 }
-                .pickerStyle(.menu)
+                .pickerStyle(.radioGroup)
+                .horizontalRadioGroupLayout()
 
                 Picker(
                     L10n.t("Quota values", "Значения квот", lang: lang),
@@ -272,10 +273,11 @@ private struct GeneralSettingsTab: View {
                     Text(L10n.t("Remaining", "Остаток", lang: lang)).tag(QuotaValueMode.remaining)
                     Text(L10n.t("Used", "Расход", lang: lang)).tag(QuotaValueMode.used)
                 }
-                .pickerStyle(.menu)
+                .pickerStyle(.radioGroup)
+                .horizontalRadioGroupLayout()
 
                 Toggle(
-                    L10n.t("Show % sign", "Показывать знак %", lang: lang),
+                    L10n.t("Show % sign in menu bar", "Показывать знак % в трее", lang: lang),
                     isOn: Binding(
                         get: { settings.showPercentSign },
                         set: { newValue in
@@ -407,6 +409,7 @@ private struct ProvidersSettingsTab: View {
     @ObservedObject var settings: InferSettingsStore
     let onChanged: (_ needsRefresh: Bool) -> Void
     @State private var dropTargetID: String?
+    @State private var configuringProvider: ConnectionReading?
 
     private var lang: AppLanguage { settings.language }
 
@@ -427,7 +430,7 @@ private struct ProvidersSettingsTab: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section(L10n.t("My Providers", "Мои провайдеры", lang: lang)) {
+                Section {
                     if activeRows.isEmpty {
                         Text(L10n.t(
                             "No providers added.",
@@ -436,8 +439,8 @@ private struct ProvidersSettingsTab: View {
                         ))
                         .foregroundStyle(.secondary)
                     } else {
-                        ForEach(Array(activeRows.enumerated()), id: \.element.id) { index, row in
-                            providerRow(row, index: index, total: activeRows.count)
+                        ForEach(activeRows) { row in
+                            providerRow(row)
                         }
                     }
                 }
@@ -468,13 +471,26 @@ private struct ProvidersSettingsTab: View {
                 .padding(.bottom, 18)
             }
         }
+        .sheet(item: $configuringProvider) { row in
+            ProviderSetupSheet(
+                row: row,
+                language: lang,
+                onRefresh: {
+                    onChanged(true)
+                }
+            )
+        }
     }
 
-    private func providerRow(_ row: ConnectionReading, index: Int, total: Int) -> some View {
+    private func providerRow(_ row: ConnectionReading) -> some View {
         let isInMenuBar = settings.menuBarProviderIDs.contains(row.id)
-        let visibleIDs = activeRows.map(\.id)
 
-        return HStack(spacing: 12) {
+        return HStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.tertiary)
+                .help(L10n.t("Drag to reorder", "Перетащите для изменения порядка", lang: lang))
+
             ZStack {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.35))
@@ -513,17 +529,9 @@ private struct ProvidersSettingsTab: View {
             .help(L10n.t("Show in menu bar", "Показывать в строке меню", lang: lang))
 
             Menu {
-                Button(L10n.t("Move Up", "Поднять выше", lang: lang)) {
-                    settings.moveProvider(row.id, by: -1, within: visibleIDs)
-                    onChanged(false)
+                Button(L10n.t("Configure…", "Настроить…", lang: lang)) {
+                    configuringProvider = row
                 }
-                .disabled(index == 0)
-
-                Button(L10n.t("Move Down", "Опустить ниже", lang: lang)) {
-                    settings.moveProvider(row.id, by: 1, within: visibleIDs)
-                    onChanged(false)
-                }
-                .disabled(index >= total - 1)
 
                 Divider()
 
@@ -568,6 +576,55 @@ private struct ProvidersSettingsTab: View {
         default:
             return Color(nsColor: .tertiaryLabelColor)
         }
+    }
+}
+
+private struct ProviderSetupSheet: View {
+    let row: ConnectionReading
+    let language: AppLanguage
+    let onRefresh: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.35))
+                    ProviderIconView(providerID: QuotaPresentation.iconID(for: row.id), size: 20)
+                }
+                .frame(width: 36, height: 36)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.name)
+                        .font(.headline)
+                    Text(L10n.connectionStatus(row.connection, plan: row.plan, lang: language))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+
+            Text(L10n.providerSetupGuide(for: row.id, lang: language))
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack {
+                Spacer()
+                Button(L10n.t("Check Again", "Проверить", lang: language)) {
+                    onRefresh()
+                    dismiss()
+                }
+                Button(L10n.t("Done", "Готово", lang: language)) {
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(.top, 4)
+        }
+        .padding(20)
+        .frame(width: 360)
     }
 }
 
