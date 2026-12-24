@@ -61,15 +61,7 @@ final class QuotaMenu {
             empty.isEnabled = false
             menu.addItem(empty)
         } else {
-            for item in latestItems {
-                menu.addItem(
-                    makeProviderMenuItem(
-                        item,
-                        showPercentSign: latestShowPercentSign,
-                        language: lang
-                    )
-                )
-            }
+            menu.addItem(makeProvidersCardMenuItem(latestItems, language: lang))
         }
 
         menu.addItem(.separator())
@@ -95,20 +87,24 @@ final class QuotaMenu {
         menu.addItem(quitItem)
     }
 
-    private func makeProviderMenuItem(
-        _ item: ProviderDisplayItem,
-        showPercentSign: Bool,
+    private func makeProvidersCardMenuItem(
+        _ items: [ProviderDisplayItem],
         language: AppLanguage
     ) -> NSMenuItem {
         let menuItem = NSMenuItem()
+        let rowHeight: CGFloat = 34
+        let cardVerticalPadding: CGFloat = 6
+        let outerVerticalPadding: CGFloat = 8
+        let totalHeight = CGFloat(items.count) * rowHeight + cardVerticalPadding * 2 + outerVerticalPadding
         let view = NSHostingView(
-            rootView: DropdownProviderRowView(
-                item: item,
+            rootView: DropdownProvidersCardView(
+                items: items,
                 language: language,
-                width: Self.rowWidth
+                width: Self.rowWidth,
+                rowHeight: rowHeight
             )
         )
-        view.frame = NSRect(x: 0, y: 0, width: Self.rowWidth, height: 30)
+        view.frame = NSRect(x: 0, y: 0, width: Self.rowWidth, height: totalHeight)
         menuItem.view = view
         return menuItem
     }
@@ -204,10 +200,42 @@ private struct DropdownRefreshRowView: View {
     }
 }
 
+private struct DropdownProvidersCardView: View {
+    let items: [ProviderDisplayItem]
+    let language: AppLanguage
+    let width: CGFloat
+    let rowHeight: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                DropdownProviderRowView(item: item, language: language, height: rowHeight)
+                if index < items.count - 1 {
+                    Divider()
+                        .padding(.leading, 46)
+                        .padding(.trailing, 10)
+                }
+            }
+        }
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.45), lineWidth: 0.5)
+        )
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .frame(width: width)
+    }
+}
+
 private struct DropdownProviderRowView: View {
     let item: ProviderDisplayItem
     let language: AppLanguage
-    let width: CGFloat
+    let height: CGFloat
 
     var body: some View {
         HStack(spacing: 10) {
@@ -266,8 +294,8 @@ private struct DropdownProviderRowView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 14)
-        .frame(width: width, height: 30, alignment: .leading)
+        .padding(.horizontal, 12)
+        .frame(height: height, alignment: .leading)
     }
 
     private func valueWithUnit(value: String, unit: String?) -> some View {
