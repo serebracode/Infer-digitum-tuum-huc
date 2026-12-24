@@ -420,62 +420,43 @@ private struct ProvidersSettingsTab: View {
 
     var body: some View {
         Form {
-            Section(L10n.t("Active Providers", "Активные провайдеры", lang: lang)) {
+            Section(L10n.t("My Providers", "Мои провайдеры", lang: lang)) {
                 if activeRows.isEmpty {
                     Text(L10n.t(
-                        "No active providers. Click Add… to connect a service.",
-                        "Нет активных провайдеров. Нажмите «Добавить…», чтобы подключить сервис.",
+                        "No providers added.",
+                        "Нет добавленных провайдеров.",
                         lang: lang
                     ))
-                    .font(.callout)
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, 6)
                 } else {
-                    HStack(spacing: 8) {
-                        Text(L10n.t("Provider", "Провайдер", lang: lang))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text(L10n.t("Order", "Порядок", lang: lang))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 48, alignment: .center)
-                        Text(L10n.t("Menu bar", "В строке", lang: lang))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 60, alignment: .center)
-                        Spacer()
-                            .frame(width: 24)
-                    }
-
                     ForEach(Array(activeRows.enumerated()), id: \.element.id) { index, row in
                         providerRow(row, index: index, total: activeRows.count)
                     }
                 }
+            }
 
-                HStack {
-                    Menu {
-                        ForEach(availableToAdd) { candidate in
-                            Button {
-                                settings.addProvider(candidate.id)
-                                onChanged(true)
-                            } label: {
-                                let suffix = candidate.installed == true
-                                    ? L10n.t(" · detected", " · найден", lang: lang)
-                                    : ""
-                                Text("\(candidate.name)\(suffix)")
+            if !availableToAdd.isEmpty {
+                Section {
+                    HStack {
+                        Spacer()
+                        Menu {
+                            ForEach(availableToAdd) { candidate in
+                                Button {
+                                    settings.addProvider(candidate.id)
+                                    onChanged(true)
+                                } label: {
+                                    let suffix = candidate.installed == true
+                                        ? L10n.t(" · Detected", " · Найден", lang: lang)
+                                        : ""
+                                    Text("\(candidate.name)\(suffix)")
+                                }
                             }
+                        } label: {
+                            Text(L10n.t("Add Provider…", "Добавить провайдер…", lang: lang))
                         }
-                    } label: {
-                        Label(L10n.t("Add…", "Добавить…", lang: lang), systemImage: "plus")
+                        .fixedSize()
                     }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .disabled(availableToAdd.isEmpty)
-
-                    Spacer()
                 }
-                .padding(.top, 2)
             }
         }
         .formStyle(.grouped)
@@ -485,78 +466,52 @@ private struct ProvidersSettingsTab: View {
         let isInMenuBar = settings.menuBarProviderIDs.contains(row.id)
         let visibleIDs = activeRows.map(\.id)
 
-        return HStack(spacing: 8) {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.tertiary)
-                .help(L10n.t("Drag to reorder", "Перетащите для изменения порядка", lang: lang))
+        return HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.35))
+                ProviderIconView(providerID: QuotaPresentation.iconID(for: row.id), size: 18)
+            }
+            .frame(width: 30, height: 30)
 
-            ProviderIconView(providerID: QuotaPresentation.iconID(for: row.id), size: 16)
-
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(row.name)
                     .font(.body)
                 Text(L10n.connectionStatus(row.connection, plan: row.plan, lang: lang))
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(statusColor(for: row))
             }
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 2) {
-                Button {
-                    settings.moveProvider(row.id, by: -1, within: visibleIDs)
-                    onChanged(false)
-                } label: {
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 20, height: 20)
-                }
-                .buttonStyle(.borderless)
-                .disabled(index == 0)
-                .help(L10n.t("Move up", "Поднять выше", lang: lang))
-
-                Button {
-                    settings.moveProvider(row.id, by: 1, within: visibleIDs)
-                    onChanged(false)
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 20, height: 20)
-                }
-                .buttonStyle(.borderless)
-                .disabled(index >= total - 1)
-                .help(L10n.t("Move down", "Опустить ниже", lang: lang))
-            }
-            .frame(width: 48)
-
-            Toggle("", isOn: Binding(
-                get: { isInMenuBar },
-                set: { newValue in
-                    settings.setInMenuBar(newValue, for: row.id)
-                    onChanged(false)
-                }
-            ))
+            Toggle(
+                L10n.t("Menu Bar", "В строке", lang: lang),
+                isOn: Binding(
+                    get: { isInMenuBar },
+                    set: { newValue in
+                        settings.setInMenuBar(newValue, for: row.id)
+                        onChanged(false)
+                    }
+                )
+            )
             .labelsHidden()
-            .toggleStyle(.checkbox)
-            .frame(width: 60, alignment: .center)
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .help(L10n.t("Show in menu bar", "Показывать в строке меню", lang: lang))
 
-            Button {
+            Button(role: .destructive) {
                 settings.removeProvider(row.id)
                 onChanged(false)
             } label: {
-                Image(systemName: "minus.circle")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 24, height: 20)
+                Text(L10n.t("Remove", "Удалить", lang: lang))
+                    .foregroundStyle(.red)
             }
             .buttonStyle(.borderless)
-            .help(L10n.t("Remove provider", "Убрать провайдер", lang: lang))
+            .controlSize(.small)
         }
-        .padding(.vertical, 2)
-        .padding(.horizontal, 4)
+        .padding(.vertical, 3)
         .background(
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(dropTargetID == row.id ? Color.accentColor.opacity(0.14) : Color.clear)
         )
         .contentShape(Rectangle())
@@ -568,6 +523,28 @@ private struct ProvidersSettingsTab: View {
             return true
         } isTargeted: { targeted in
             dropTargetID = targeted ? row.id : (dropTargetID == row.id ? nil : dropTargetID)
+        }
+        .contextMenu {
+            Button(L10n.t("Move Up", "Поднять выше", lang: lang)) {
+                settings.moveProvider(row.id, by: -1, within: visibleIDs)
+                onChanged(false)
+            }
+            .disabled(index == 0)
+
+            Button(L10n.t("Move Down", "Опустить ниже", lang: lang)) {
+                settings.moveProvider(row.id, by: 1, within: visibleIDs)
+                onChanged(false)
+            }
+            .disabled(index >= total - 1)
+
+            Divider()
+
+            Button(role: .destructive) {
+                settings.removeProvider(row.id)
+                onChanged(false)
+            } label: {
+                Text(L10n.t("Remove", "Удалить", lang: lang))
+            }
         }
     }
 
@@ -591,51 +568,42 @@ private struct AboutSettingsTab: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            Spacer(minLength: 8)
+        VStack(spacing: 16) {
+            Spacer(minLength: 12)
 
             Image(nsImage: NSApplication.shared.applicationIconImage)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(width: 76, height: 76)
+                .frame(width: 72, height: 72)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
 
             VStack(spacing: 4) {
                 Text("Inferro")
-                    .font(.title2.weight(.semibold))
-                Text("Infer digitum tuum huc")
-                    .font(.subheadline.italic())
-                    .foregroundStyle(.secondary)
+                    .font(.title3.weight(.semibold))
                 Text(versionString)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
 
             Text(L10n.t(
-                "Local, read-only macOS menu bar monitor for AI service quotas. No model generations, no telemetry, no local server.",
-                "Локальный монитор квот AI-сервисов для строки меню macOS. Без генерации запросов, телеметрии и собственного сервера.",
+                "Local, read-only macOS menu bar monitor for AI service quotas.",
+                "Локальный монитор квот AI-сервисов для строки меню macOS.",
                 lang: language
             ))
-            .font(.callout)
+            .font(.subheadline)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
-            .frame(maxWidth: 360)
-
-            Divider()
-                .frame(maxWidth: 320)
+            .frame(maxWidth: 340)
 
             VStack(spacing: 6) {
                 Text(L10n.t(
-                    "Design & Product: Denis Serebryakov",
-                    "Дизайн и разработка: Денис Серебряков",
+                    "Denis Serebryakov · MIT License",
+                    "Денис Серебряков · Лицензия MIT",
                     lang: language
                 ))
-                .font(.caption)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
-                Text("License: MIT · Built with QuotaCore")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+
                 HStack(spacing: 16) {
                     Link(
                         "GitHub",
@@ -646,11 +614,10 @@ private struct AboutSettingsTab: View {
                         destination: URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest")!
                     )
                 }
-                .font(.caption)
-                .padding(.top, 2)
+                .font(.subheadline)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 12)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
