@@ -255,22 +255,50 @@ private struct DropdownProviderRowView: View {
                         value: session.formattedValue(showPercentSign: true),
                         unit: shortUnit(for: session.periodLabel ?? "5h")
                     )
+                    .frame(width: 56, alignment: .trailing)
+
                     Text("/")
                         .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(.tertiary)
+                        .frame(width: 8, alignment: .center)
+
                     valueWithUnit(
                         value: weekly.formattedValue(showPercentSign: true),
                         unit: shortUnit(for: weekly.periodLabel ?? "Weekly")
                     )
+                    .frame(width: 56, alignment: .trailing)
                 }
                 .fixedSize(horizontal: true, vertical: false)
 
             case let .single(metric):
-                valueWithUnit(
-                    value: metric.formattedValue(showPercentSign: true),
-                    unit: metric.periodLabel.map(shortUnit(for:))
-                )
-                .fixedSize(horizontal: true, vertical: false)
+                let unit = metric.periodLabel.map(shortUnit(for:))
+                if unit == "5h" {
+                    HStack(spacing: 4) {
+                        valueWithUnit(
+                            value: metric.formattedValue(showPercentSign: true),
+                            unit: unit
+                        )
+                        .frame(width: 56, alignment: .trailing)
+                        Spacer().frame(width: 68)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                } else if unit == "7d" {
+                    HStack(spacing: 4) {
+                        Spacer().frame(width: 68)
+                        valueWithUnit(
+                            value: metric.formattedValue(showPercentSign: true),
+                            unit: unit
+                        )
+                        .frame(width: 56, alignment: .trailing)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                } else {
+                    valueWithUnit(
+                        value: metric.formattedValue(showPercentSign: true),
+                        unit: unit
+                    )
+                    .fixedSize(horizontal: true, vertical: false)
+                }
 
             case let .warning(reason):
                 HStack(spacing: 5) {
