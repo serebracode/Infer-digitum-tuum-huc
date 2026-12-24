@@ -205,18 +205,6 @@ private final class DropdownProvidersCardNSView: NSView {
         context.addPath(cardPath)
         context.setFillColor(NSColor.controlBackgroundColor.cgColor)
         context.fillPath()
-
-        let strokeRect = cardRect.insetBy(dx: 0.25, dy: 0.25)
-        let strokePath = CGPath(
-            roundedRect: strokeRect,
-            cornerWidth: Self.cardCornerRadius,
-            cornerHeight: Self.cardCornerRadius,
-            transform: nil
-        )
-        context.addPath(strokePath)
-        context.setStrokeColor(NSColor.separatorColor.withAlphaComponent(0.45).cgColor)
-        context.setLineWidth(0.5)
-        context.strokePath()
         context.restoreGState()
 
         let primaryColor = NSColor.labelColor
