@@ -12,11 +12,12 @@ enum ProviderIconDrawing {
         providerID: String,
         in context: CGContext,
         rect: CGRect,
-        color: CGColor
+        color: CGColor,
+        applyOpticalScale: Bool = true
     ) {
-        if providerID != "infer", let image = ProviderIconLoader.image(for: providerID) {
+        if providerID != "infer" {
             let drawRect: CGRect
-            if providerID == "antigravity" {
+            if applyOpticalScale && providerID == "antigravity" {
                 // Optical compensation: -5% scale centered inside the menu bar slot.
                 let insetX = rect.width * 0.025
                 let insetY = rect.height * 0.025
@@ -24,12 +25,14 @@ enum ProviderIconDrawing {
             } else {
                 drawRect = rect
             }
-            ProviderIconLoader.drawTemplateImage(
-                image,
-                in: drawRect,
-                tintColor: NSColor(cgColor: color) ?? .labelColor
-            )
-            return
+            if ProviderIconLoader.drawTemplateMask(
+                for: providerID,
+                in: context,
+                rect: drawRect,
+                color: color
+            ) {
+                return
+            }
         }
 
         context.saveGState()

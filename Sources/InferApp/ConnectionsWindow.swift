@@ -39,11 +39,14 @@ struct ProviderSetupActions {
 
 /// Native macOS Settings window using `NSToolbar` with `.preference` style
 /// (no overlapping SwiftUI TabView bar) and three tabs: General, Providers, About.
+/// The window, hosting controller, and view model are created lazily on open and
+/// released on close so closed Settings consume zero SwiftUI / backing-store memory.
 @MainActor
-final class ConnectionsWindow: NSObject, NSToolbarDelegate {
+final class ConnectionsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
     private var window: NSWindow?
     private var toolbar: NSToolbar?
-    private let viewModel = SettingsViewModel()
+    private var viewModel: SettingsViewModel?
+    private var lastSelectedTab: SettingsTab = .general
 
     func show(
         rows: [ConnectionReading],
@@ -56,7 +59,14 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
         onCheckForUpdates: @escaping () async -> Void,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
-        viewModel.update(
+        let vm = viewModel ?? {
+            let created = SettingsViewModel()
+            created.selectedTab = lastSelectedTab
+            viewModel = created
+            return created
+        }()
+
+        vm.update(
             rows: rows,
             settings: settings,
             notificationsDenied: notificationsDenied,
@@ -72,20 +82,21 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
         )
 
         if window == nil {
-            let root = SettingsRootView(model: viewModel)
+            let root = SettingsRootView(model: vm)
             let hosting = NSHostingController(rootView: root)
             let w = NSWindow(contentViewController: hosting)
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             w.setContentSize(NSSize(width: 500, height: 520))
             w.minSize = NSSize(width: 480, height: 500)
             w.isReleasedWhenClosed = false
+            w.delegate = self
             w.toolbarStyle = .preference
 
             let tb = NSToolbar(identifier: NSToolbar.Identifier("inferro.settings.toolbar"))
             tb.delegate = self
             tb.displayMode = .iconAndLabel
             tb.allowsUserCustomization = false
-            tb.selectedItemIdentifier = viewModel.selectedTab.toolbarIdentifier
+            tb.selectedItemIdentifier = vm.selectedTab.toolbarIdentifier
             w.toolbar = tb
 
             w.center()
@@ -103,6 +114,7 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
         settings: InferSettingsStore,
         notificationsDenied: Bool
     ) {
+        guard let viewModel else { return }
         viewModel.readings = rows
         viewModel.settings = settings
         viewModel.notificationsDenied = notificationsDenied
@@ -110,12 +122,25 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
     }
 
     func updateUpdateStatus(result: UpdateCheckResult?, isChecking: Bool) {
+        guard let viewModel else { return }
         viewModel.updateResult = result
         viewModel.isCheckingUpdates = isChecking
     }
 
+    func windowWillClose(_ notification: Notification) {
+        if let selected = viewModel?.selectedTab {
+            lastSelectedTab = selected
+        }
+        window?.delegate = nil
+        window?.toolbar = nil
+        window?.contentViewController = nil
+        window = nil
+        toolbar = nil
+        viewModel = nil
+    }
+
     private func syncWindowChrome() {
-        guard let settings = viewModel.settings else { return }
+        guard let viewModel, let settings = viewModel.settings else { return }
         let lang = settings.language
         window?.title = viewModel.selectedTab.title(lang: lang)
         toolbar?.selectedItemIdentifier = viewModel.selectedTab.toolbarIdentifier
@@ -150,7 +175,7 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
         guard let tab = SettingsTab.allCases.first(where: { $0.toolbarIdentifier == itemIdentifier }) else {
             return nil
         }
-        let lang = viewModel.settings?.language ?? .en
+        let lang = viewModel?.settings?.language ?? .en
         let item = NSToolbarItem(itemIdentifier: itemIdentifier)
         item.label = tab.title(lang: lang)
         item.image = NSImage(systemSymbolName: tab.symbolName, accessibilityDescription: item.label)
@@ -160,10 +185,12 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
     }
 
     @objc private func selectTab(_ sender: NSToolbarItem) {
-        guard let tab = SettingsTab.allCases.first(where: { $0.toolbarIdentifier == sender.itemIdentifier }) else {
+        guard let viewModel,
+              let tab = SettingsTab.allCases.first(where: { $0.toolbarIdentifier == sender.itemIdentifier }) else {
             return
         }
         viewModel.selectedTab = tab
+        lastSelectedTab = tab
         syncWindowChrome()
     }
 }

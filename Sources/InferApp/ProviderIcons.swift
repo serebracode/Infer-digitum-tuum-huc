@@ -6,7 +6,14 @@ import SwiftUI
 /// All marks render as templates so macOS light and dark appearances adapt automatically.
 @MainActor
 enum ProviderIconLoader {
+    private struct RasterKey: Hashable {
+        let iconKey: String
+        let pixelWidth: Int
+        let pixelHeight: Int
+    }
+
     private static var cache: [String: NSImage] = [:]
+    private static var cgMaskCache: [RasterKey: CGImage] = [:]
 
     static func image(for providerID: String) -> NSImage? {
         let iconKey = QuotaPresentation.iconID(for: providerID)
@@ -34,28 +41,47 @@ enum ProviderIconLoader {
         return nil
     }
 
-    static func drawTemplateImage(_ image: NSImage, in rect: CGRect, tintColor: NSColor) {
-        let tinted = NSImage(size: rect.size, flipped: false) { bounds in
-            image.draw(
-                in: bounds,
-                from: .zero,
-                operation: .sourceOver,
-                fraction: 1.0,
-                respectFlipped: true,
-                hints: [.interpolation: NSNumber(value: NSImageInterpolation.high.rawValue)]
-            )
-            tintColor.set()
-            bounds.fill(using: .sourceAtop)
-            return true
+    /// Draws a cached rasterized alpha mask directly into `context` (flipped coordinates)
+    /// with zero per-frame `NSImage` allocations.
+    static func drawTemplateMask(
+        for providerID: String,
+        in context: CGContext,
+        rect: CGRect,
+        color: CGColor
+    ) -> Bool {
+        let iconKey = QuotaPresentation.iconID(for: providerID)
+        let scale = max(1.0, NSScreen.main?.backingScaleFactor ?? 2.0)
+        let pxW = max(1, Int((rect.width * scale).rounded()))
+        let pxH = max(1, Int((rect.height * scale).rounded()))
+        let key = RasterKey(iconKey: iconKey, pixelWidth: pxW, pixelHeight: pxH)
+
+        let cgImage: CGImage?
+        if let cached = cgMaskCache[key] {
+            cgImage = cached
+        } else if let nsImage = image(for: providerID) {
+            var proposed = NSRect(origin: .zero, size: rect.size)
+            if let rendered = nsImage.cgImage(forProposedRect: &proposed, context: nil, hints: [
+                .ctm: AffineTransform(scale: scale)
+            ]) {
+                cgMaskCache[key] = rendered
+                cgImage = rendered
+            } else {
+                cgImage = nil
+            }
+        } else {
+            cgImage = nil
         }
-        tinted.draw(
-            in: rect,
-            from: .zero,
-            operation: .sourceOver,
-            fraction: 1.0,
-            respectFlipped: true,
-            hints: [.interpolation: NSNumber(value: NSImageInterpolation.high.rawValue)]
-        )
+
+        guard let mask = cgImage else { return false }
+
+        context.saveGState()
+        context.translateBy(x: 0, y: rect.minY + rect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        context.clip(to: rect, mask: mask)
+        context.setFillColor(color)
+        context.fill(rect)
+        context.restoreGState()
+        return true
     }
 }
 

@@ -229,24 +229,35 @@ final class MenuBarIndicator {
         }
     }
 
+    private static var timestampFormatters: [String: DateFormatter] = [:]
+
+    private static func formatter(format: String, localeID: String) -> DateFormatter {
+        let key = "\(localeID)|\(format)"
+        if let existing = timestampFormatters[key] {
+            return existing
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: localeID)
+        formatter.dateFormat = format
+        timestampFormatters[key] = formatter
+        return formatter
+    }
+
     private static func formatUpdatedTooltip(_ date: Date?, language: AppLanguage) -> String {
         guard let date else {
             return "Inferro"
         }
         let prefix = L10n.t("Updated", "Обновлено", lang: language)
+        let localeID = language == .ru ? "ru_RU" : "en_US_POSIX"
         let calendar = Calendar.current
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: language == .ru ? "ru_RU" : "en_US_POSIX")
         if calendar.isDateInToday(date) {
-            formatter.dateFormat = "HH:mm"
-            return "\(prefix) \(formatter.string(from: date))"
+            return "\(prefix) \(formatter(format: "HH:mm", localeID: localeID).string(from: date))"
         } else if calendar.isDateInYesterday(date) {
-            formatter.dateFormat = "HH:mm"
             let label = L10n.t("Yesterday", "вчера", lang: language)
-            return "\(prefix) \(label) \(formatter.string(from: date))"
+            return "\(prefix) \(label) \(formatter(format: "HH:mm", localeID: localeID).string(from: date))"
         } else {
-            formatter.dateFormat = language == .ru ? "d MMM HH:mm" : "MMM d HH:mm"
-            return "\(prefix) \(formatter.string(from: date))"
+            let fmt = language == .ru ? "d MMM HH:mm" : "MMM d HH:mm"
+            return "\(prefix) \(formatter(format: fmt, localeID: localeID).string(from: date))"
         }
     }
 }
