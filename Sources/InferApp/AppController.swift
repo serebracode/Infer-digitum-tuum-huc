@@ -94,10 +94,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             ),
             onTestNotification: { [weak self] in
-                guard let self else { return "" }
-                let status = await notifications.sendTestNotification(language: settings.language)
+                guard let self else { return .unavailable }
+                let result = await notifications.sendTestNotification()
                 refreshNotificationPermissionStatus()
-                return status
+                return result
             },
             updateResult: latestUpdateResult,
             isCheckingUpdates: isCheckingUpdates,

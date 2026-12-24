@@ -2,6 +2,12 @@ import Foundation
 import QuotaCore
 import UserNotifications
 
+enum NotificationTestResult: Equatable, Sendable {
+    case sent
+    case openSystemSettings
+    case unavailable
+}
+
 /// Delivers local macOS notifications for low 5-hour and weekly quotas.
 /// Safe to instantiate outside an `.app` bundle (no-op in CLI or bare binary runs).
 @MainActor
@@ -33,22 +39,14 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func sendTestNotification(language: AppLanguage) async -> String {
+    func sendTestNotification() async -> NotificationTestResult {
         guard let center else {
-            return L10n.t(
-                "Available only when launched from Inferro.app.",
-                "Доступно только при запуске из Inferro.app.",
-                lang: language
-            )
+            return .unavailable
         }
 
         let current = await center.notificationSettings()
         if current.authorizationStatus == .denied {
-            return L10n.t(
-                "Blocked in System Settings → Notifications.",
-                "Отключено в Системных настройках → Уведомления.",
-                lang: language
-            )
+            return .openSystemSettings
         }
 
         if current.authorizationStatus == .notDetermined {
@@ -56,39 +54,20 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             switch authOutcome {
             case .granted:
                 break
-            case .denied:
-                return L10n.t(
-                    "Permission not granted. Check System Settings → Notifications.",
-                    "Разрешение не выдано. Проверьте Системные настройки → Уведомления.",
-                    lang: language
-                )
-            case .timedOut:
-                return L10n.t(
-                    "macOS did not show the permission prompt. Move Inferro.app to Applications and retry.",
-                    "macOS не показала запрос прав. Перенесите Inferro.app в Программы и попробуйте снова.",
-                    lang: language
-                )
-            case let .failed(reason):
-                return L10n.t(
-                    "Permission error: \(reason)",
-                    "Ошибка прав уведомлений: \(reason)",
-                    lang: language
-                )
+            case .denied, .timedOut, .failed:
+                return .openSystemSettings
             }
+        }
+
+        let refreshed = await center.notificationSettings()
+        if refreshed.authorizationStatus == .denied || refreshed.alertStyle == .none {
+            return .openSystemSettings
         }
 
         do {
             let content = UNMutableNotificationContent()
-            content.title = L10n.t(
-                "Inferro: Notifications enabled",
-                "Inferro: уведомления работают",
-                lang: language
-            )
-            content.body = L10n.t(
-                "You will be notified when 5-hour or weekly quota limits run low.",
-                "Вы получите оповещение, когда 5-часовой или недельный лимит подойдёт к концу.",
-                lang: language
-            )
+            content.title = "Inferro"
+            content.body = "Notifications are enabled for 5-hour and weekly quota limits."
             content.sound = .default
             let request = UNNotificationRequest(
                 identifier: "inferro.test.\(UUID().uuidString)",
@@ -96,21 +75,9 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: 0.2, repeats: false)
             )
             try await center.add(request)
-            let updated = await center.notificationSettings()
-            if updated.alertStyle == .none {
-                return L10n.t(
-                    "Sent to Notification Center (enable Banners in System Settings).",
-                    "Отправлено в Центр уведомлений (включите «Баннеры» в Системных настройках).",
-                    lang: language
-                )
-            }
-            return L10n.t("Test notification sent.", "Тестовое уведомление отправлено.", lang: language)
+            return .sent
         } catch {
-            return L10n.t(
-                "Blocked by macOS — move Inferro.app to Applications and allow Notifications.",
-                "Заблокировано macOS — перенесите Inferro.app в Программы и разрешите уведомления.",
-                lang: language
-            )
+            return .openSystemSettings
         }
     }
 

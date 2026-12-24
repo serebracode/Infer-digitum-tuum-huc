@@ -50,7 +50,7 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate {
         settings: InferSettingsStore,
         notificationsDenied: Bool,
         providerSetupActions: ProviderSetupActions,
-        onTestNotification: @escaping () async -> String,
+        onTestNotification: @escaping () async -> NotificationTestResult,
         updateResult: UpdateCheckResult?,
         isCheckingUpdates: Bool,
         onCheckForUpdates: @escaping () async -> Void,
@@ -174,12 +174,12 @@ private final class SettingsViewModel: ObservableObject {
     @Published var readings: [ConnectionReading] = []
     @Published var settings: InferSettingsStore?
     @Published var notificationsDenied: Bool = false
-    @Published var testNotificationStatus: String?
+    @Published var testNotificationResult: NotificationTestResult?
     @Published var isTestingNotification: Bool = false
     @Published var updateResult: UpdateCheckResult?
     @Published var isCheckingUpdates: Bool = false
     var providerSetupActions: ProviderSetupActions?
-    var onTestNotification: (() async -> String)?
+    var onTestNotification: (() async -> NotificationTestResult)?
     var onCheckForUpdates: (() async -> Void)?
     var onSettingsChanged: ((_ needsRefresh: Bool) -> Void)?
 
@@ -188,7 +188,7 @@ private final class SettingsViewModel: ObservableObject {
         settings: InferSettingsStore,
         notificationsDenied: Bool,
         providerSetupActions: ProviderSetupActions,
-        onTestNotification: @escaping () async -> String,
+        onTestNotification: @escaping () async -> NotificationTestResult,
         updateResult: UpdateCheckResult?,
         isCheckingUpdates: Bool,
         onCheckForUpdates: @escaping () async -> Void,
@@ -217,17 +217,24 @@ private struct SettingsRootView: View {
                     GeneralSettingsTab(
                         settings: settings,
                         notificationsDenied: model.notificationsDenied,
-                        testStatus: model.testNotificationStatus,
+                        testResult: model.testNotificationResult,
                         isTestingNotification: model.isTestingNotification,
                         onTestNotification: {
                             guard !model.isTestingNotification else { return }
                             model.isTestingNotification = true
-                            model.testNotificationStatus = nil
+                            model.testNotificationResult = nil
                             Task {
-                                if let runner = model.onTestNotification {
-                                    model.testNotificationStatus = await runner()
-                                }
+                                let result = await model.onTestNotification?() ?? .unavailable
                                 model.isTestingNotification = false
+                                model.testNotificationResult = result
+                                if result == .openSystemSettings,
+                                   let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                                try? await Task.sleep(for: .seconds(2.5))
+                                if model.testNotificationResult == result {
+                                    model.testNotificationResult = nil
+                                }
                             }
                         },
                         onChanged: { needsRefresh in
@@ -268,7 +275,7 @@ private struct GeneralSettingsTab: View {
 
     @ObservedObject var settings: InferSettingsStore
     let notificationsDenied: Bool
-    let testStatus: String?
+    let testResult: NotificationTestResult?
     let isTestingNotification: Bool
     let onTestNotification: () -> Void
     let onChanged: (_ needsRefresh: Bool) -> Void
@@ -422,47 +429,38 @@ private struct GeneralSettingsTab: View {
                 .pickerStyle(.menu)
                 .disabled(!settings.alertSettings.isAnyEnabled)
 
-                HStack(alignment: .center, spacing: 8) {
-                    if notificationsDenied {
-                        ProviderWarningIcon(size: 13)
-                        Text(L10n.t(
-                            "Disabled in System Settings",
-                            "Отключено в Системных настройках",
-                            lang: lang
-                        ))
-                        .font(.body)
-                        Spacer()
-                        Button(L10n.t("Open Settings", "Открыть", lang: lang)) {
+                LabeledContent(L10n.t("Test notification", "Проверить уведомление", lang: lang)) {
+                    Button(testButtonTitle) {
+                        if notificationsDenied {
                             if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
                                 NSWorkspace.shared.open(url)
                             }
-                        }
-                    } else {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.t("Test notification", "Проверить уведомление", lang: lang))
-                                .font(.body)
-                                .foregroundStyle(.primary)
-                            if let testStatus {
-                                Text(testStatus)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        Spacer()
-                        if isTestingNotification {
-                            ProgressView()
-                                .controlSize(.small)
-                        }
-                        Button(L10n.t("Test", "Проверить", lang: lang)) {
+                        } else {
                             onTestNotification()
                         }
-                        .disabled(!settings.isRunningFromAppBundle || isTestingNotification)
                     }
+                    .disabled(!settings.isRunningFromAppBundle || isTestingNotification)
                 }
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var testButtonTitle: String {
+        if notificationsDenied {
+            return L10n.t("System Settings…", "Настройки…", lang: lang)
+        }
+        if isTestingNotification {
+            return L10n.t("Sending…", "Отправка…", lang: lang)
+        }
+        switch testResult {
+        case .sent:
+            return L10n.t("Sent", "Отправлено", lang: lang)
+        case .openSystemSettings:
+            return L10n.t("Settings opened", "Открыты настройки", lang: lang)
+        case .unavailable, .none:
+            return L10n.t("Test", "Проверить", lang: lang)
+        }
     }
 }
 
