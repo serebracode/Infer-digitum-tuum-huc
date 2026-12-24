@@ -311,7 +311,7 @@ private struct DropdownProviderRowView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.leading, 8)
+        .padding(.leading, 12)
         .padding(.trailing, 12)
         .frame(height: height, alignment: .leading)
     }
