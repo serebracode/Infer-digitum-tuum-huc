@@ -8,7 +8,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let quotaMenu = QuotaMenu()
     private let connections = ConnectionsWindow()
     private let notifications = NotificationService()
-    private lazy var engine = QuotaEngine(enabledIDs: settings.engineEnabledProviderIDs)
+    private lazy var engine = QuotaEngine(
+        enabledIDs: settings.needsInitialAutoDetection
+            ? Set(QuotaEngine.providerIDs)
+            : settings.engineEnabledProviderIDs
+    )
     private lazy var alertTracker = QuotaAlertTracker(state: settings.loadAlertState())
     private var refreshTask: Task<Void, Never>?
     private var timer: Timer?
@@ -44,9 +48,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             let rows = await engine.refresh()
             guard !Task.isCancelled else { return }
+            if settings.needsInitialAutoDetection {
+                let expanded = QuotaPresentation.expandedReadings(from: rows)
+                settings.applyInitialAutoDetection(from: expanded)
+                engine.setEnabledIDs(settings.engineEnabledProviderIDs)
+            }
             evaluateAlerts(rows)
             refreshTask = nil
-            render(rows, isRefreshing: false)
+            render(engine.readings, isRefreshing: false)
             if dirty {
                 dirty = false
                 refreshAction()
@@ -60,7 +69,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         connections.show(
             rows: expandedReadings(from: engine.readings),
             settings: settings,
-            notificationsDenied: notificationsDenied
+            notificationsDenied: notificationsDenied,
+            onTestNotification: { [weak self] in
+                self?.notifications.sendTestNotification()
+                self?.refreshNotificationPermissionStatus()
+            }
         ) { [weak self] needsRefresh in
             guard let self else { return }
             engine.setEnabledIDs(settings.engineEnabledProviderIDs)

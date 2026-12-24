@@ -36,6 +36,7 @@ final class InferSettingsStore: ObservableObject {
         static let alertSettings = "quotaAlertSettings.v1"
         static let alertState = "quotaAlertState.v1"
         static let antigravityClaudeSeeded = "antigravityClaudeSeeded.v1"
+        static let autoDetectedOnly = "autoDetectedOnly.v1"
     }
 
     private let defaults: UserDefaults
@@ -84,6 +85,42 @@ final class InferSettingsStore: ObservableObject {
 
     @Published private(set) var launchAtLoginEnabled: Bool = false
     @Published private(set) var launchAtLoginMessage: String?
+
+    var needsInitialAutoDetection: Bool {
+        defaults.object(forKey: Key.autoDetectedOnly) == nil
+    }
+
+    /// On first run (or migration), keeps only providers actually detected on this Mac
+    /// so absent tools are never pre-enabled or cluttering Settings.
+    func applyInitialAutoDetection(from expandedReadings: [ConnectionReading]) {
+        guard needsInitialAutoDetection else { return }
+        let detected = Set(
+            expandedReadings
+                .filter { $0.installed == true }
+                .map(\.id)
+        )
+        guard !detected.isEmpty else {
+            defaults.set(true, forKey: Key.autoDetectedOnly)
+            return
+        }
+        enabledProviderIDs = detected
+        menuBarProviderIDs = menuBarProviderIDs.intersection(detected)
+        if menuBarProviderIDs.isEmpty {
+            menuBarProviderIDs = detected
+        }
+        defaults.set(true, forKey: Key.autoDetectedOnly)
+    }
+
+    /// Adds a provider via the native "+" menu (tracks it and enables menu bar by default).
+    func addProvider(_ providerID: String) {
+        setEnabled(true, for: providerID)
+        menuBarProviderIDs.insert(providerID)
+    }
+
+    /// Removes a provider via the native "−" button (stops tracking and removes from menu bar).
+    func removeProvider(_ providerID: String) {
+        setEnabled(false, for: providerID)
+    }
 
     static var defaultDisplayOrder: [String] {
         var ids = QuotaEngine.providerIDs

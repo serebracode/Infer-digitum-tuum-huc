@@ -41,11 +41,11 @@ Clicking the menu bar item opens the full list of tracked providers:
 ## Settings
 
 ### Providers
-- Connections are discovered automatically from documented local sources (client config files, macOS Keychain, local CLIs).
+- On first launch, Inferro auto-detects installed local services and adds only those found on your Mac.
 - Drag-and-drop rows or use the up/down arrows to change the display order for both the dropdown menu and the menu bar strip.
 - When Antigravity reports its built-in Claude pool, it appears as a separate **Claude (Antigravity)** entry with independent visibility and ordering.
-- **In list («В списке»)** enables/disables tracking and dropdown visibility.
-- **In menu bar («В строке»)** toggles the compact block in the menu bar (requires **In list**).
+- **In menu bar («В строке»)** toggles the compact block in the menu bar.
+- Use **`+ Add…`** to add other supported services, or **`−`** on a row to remove a provider from tracking and the menu bar.
 
 ### Notifications
 - Separate toggles for **5-hour** and **weekly** limits (both enabled by default).

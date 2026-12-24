@@ -33,6 +33,24 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    func sendTestNotification() {
+        guard let center else { return }
+        Task { @MainActor in
+            let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Inferro: уведомления работают"
+            content.body = "Вы получите оповещение, когда 5-часовой (S) или недельный (W) лимит подойдёт к концу."
+            content.sound = .default
+            let request = UNNotificationRequest(
+                identifier: "inferro.test.\(UUID().uuidString)",
+                content: content,
+                trigger: nil
+            )
+            try? await center.add(request)
+        }
+    }
+
     func post(_ alerts: [QuotaAlert], now: Date = Date()) {
         guard let center, !alerts.isEmpty else { return }
         for alert in alerts {

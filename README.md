@@ -22,7 +22,7 @@
   - **Компактный** — в покое видна только вертикальная мандорла; при наведении курсора блок расширяется горизонтально в ряд провайдеров, по клику открывается полный список.
 - **Встроенный пул Claude в Antigravity:** если Antigravity возвращает пул Claude (`claudePool` / `claudePoolWeekly`), он отображается отдельным пунктом **Claude (Antigravity)** со своим логотипом и настраивается независимо.
 - **Честные статусы:** реальное исчерпание отображается как `0%`; ошибка сети, истёкшая авторизация или `stale` показываются жёлтым треугольником предупреждения.
-- **Гибкие настройки:** автообнаружение локальных подключений, порядок провайдеров (перетаскивание и стрелки `↑`/`↓`), раздельные флажки «В списке» и «В строке», режим «Остаток %» / «Расход %», интервал автообновления (5 / 10 / 15 / 30 мин), опциональный автозапуск (`SMAppService`).
+- **Гибкие настройки:** автообнаружение локальных подключений (в списке только найденные сервисы + нативное добавление «+ Добавить…» и удаление «−»), порядок провайдеров (перетаскивание и стрелки `↑`/`↓`), флажок «В строке», режим «Остаток %» / «Расход %», интервал автообновления (5 / 10 / 15 / 30 мин), опциональный автозапуск (`SMAppService`).
 - **Уведомления macOS:** отдельные оповещения для 5-часовых (`S`) и недельных (`W`) лимитов при снижении остатка до порога (по умолчанию ≤ 20%) или до `0%`, один раз за цикл сброса.
 
 ## Приватность
@@ -46,7 +46,7 @@ Inferro читает только документированные локал�
 - **Two menu bar modes:** *Always expanded* strip with monochrome brand logos and compact `S` (5-hour) / `W` (weekly) labels, or *Compact* vertical mandorla that expands inline on hover. Clicking opens the full dropdown list with period labels and last successful refresh timestamp.
 - **Antigravity built-in Claude pool:** automatically surfaced as a separate **Claude (Antigravity)** entry with its own `S`/`W` limits and independent ordering/visibility.
 - **Honest error states:** genuine exhaustion renders as `0%`; network, auth, or `stale` states show a yellow warning triangle rather than `0%` or `100%`.
-- **Native Settings & alerts:** drag-and-drop and arrow reordering, separate *In list* / *In menu bar* toggles, Remaining/Used mode, 5–30 min refresh cadence, optional Launch at Login (`SMAppService`), and per-cycle macOS notifications for low 5-hour and weekly quotas.
+- **Native Settings & alerts:** auto-detects installed tools (only active providers appear in the list; add/remove others via native `+` / `−`), drag-and-drop and arrow reordering, Remaining/Used mode, 5–30 min refresh cadence, optional Launch at Login (`SMAppService`), and per-cycle macOS notifications for low 5-hour and weekly quotas.
 - **Documentation:** [User Guide (EN)](docs/USER-GUIDE.en.md) · [Developer & Architecture Guide (EN)](docs/architecture.en.md) · [Upstream Provider Contracts](docs/upstream-provider-contracts.md).
 
 ---

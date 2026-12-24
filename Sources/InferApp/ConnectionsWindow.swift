@@ -2,24 +2,25 @@ import AppKit
 import QuotaCore
 import SwiftUI
 
-/// Native macOS Settings window for providers, order, notifications, display mode,
-/// refresh cadence, and optional launch at login.
+/// Native macOS Settings window for active providers (with standard + / − add/remove),
+/// drag-and-drop ordering, notifications, display mode, refresh cadence, and launch at login.
 @MainActor
-final class ConnectionsWindow: NSObject, NSWindowDelegate {
+final class ConnectionsWindow: NSObject {
     private var window: NSWindow?
-    private var lastFrame: NSRect?
     private let viewModel = SettingsViewModel()
 
     func show(
         rows: [ConnectionReading],
         settings: InferSettingsStore,
         notificationsDenied: Bool,
+        onTestNotification: @escaping () -> Void,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
         viewModel.update(
             rows: rows,
             settings: settings,
             notificationsDenied: notificationsDenied,
+            onTestNotification: onTestNotification,
             onSettingsChanged: onSettingsChanged
         )
 
@@ -29,15 +30,10 @@ final class ConnectionsWindow: NSObject, NSWindowDelegate {
             let w = NSWindow(contentViewController: hosting)
             w.title = "Настройки Inferro"
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            w.setContentSize(NSSize(width: 500, height: 620))
-            w.minSize = NSSize(width: 440, height: 480)
+            w.setContentSize(NSSize(width: 480, height: 520))
+            w.minSize = NSSize(width: 430, height: 420)
             w.isReleasedWhenClosed = false
-            w.delegate = self
-            if let lastFrame {
-                w.setFrame(lastFrame, display: false)
-            } else {
-                w.center()
-            }
+            w.center()
             window = w
         }
 
@@ -50,21 +46,9 @@ final class ConnectionsWindow: NSObject, NSWindowDelegate {
         settings: InferSettingsStore,
         notificationsDenied: Bool
     ) {
-        guard window != nil else { return }
         viewModel.readings = rows
         viewModel.settings = settings
         viewModel.notificationsDenied = notificationsDenied
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        if let closedWindow = notification.object as? NSWindow, closedWindow === window {
-            lastFrame = closedWindow.frame
-            closedWindow.delegate = nil
-            window = nil
-            viewModel.readings = []
-            viewModel.settings = nil
-            viewModel.onSettingsChanged = nil
-        }
     }
 }
 
@@ -73,17 +57,20 @@ private final class SettingsViewModel: ObservableObject {
     @Published var readings: [ConnectionReading] = []
     @Published var settings: InferSettingsStore?
     @Published var notificationsDenied: Bool = false
+    var onTestNotification: (() -> Void)?
     var onSettingsChanged: ((_ needsRefresh: Bool) -> Void)?
 
     func update(
         rows: [ConnectionReading],
         settings: InferSettingsStore,
         notificationsDenied: Bool,
+        onTestNotification: @escaping () -> Void,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
         self.readings = rows
         self.settings = settings
         self.notificationsDenied = notificationsDenied
+        self.onTestNotification = onTestNotification
         self.onSettingsChanged = onSettingsChanged
     }
 }
@@ -97,6 +84,7 @@ private struct SettingsRootView: View {
                 readings: model.readings,
                 settings: settings,
                 notificationsDenied: model.notificationsDenied,
+                onTestNotification: { model.onTestNotification?() },
                 onChanged: { needsRefresh in
                     model.onSettingsChanged?(needsRefresh)
                 }
@@ -113,13 +101,24 @@ private struct SettingsFormView: View {
     let readings: [ConnectionReading]
     @ObservedObject var settings: InferSettingsStore
     let notificationsDenied: Bool
+    let onTestNotification: () -> Void
     let onChanged: (_ needsRefresh: Bool) -> Void
     @State private var dropTargetID: String?
 
-    private var orderedRows: [ConnectionReading] {
+    private var orderedAllRows: [ConnectionReading] {
         let byID = Dictionary(uniqueKeysWithValues: readings.map { ($0.id, $0) })
         let order = QuotaPresentation.normalizedOrder(settings.providerOrder, knownIDs: readings.map(\.id))
         return order.compactMap { byID[$0] }
+    }
+
+    /// Only providers currently added/active on this Mac.
+    private var activeRows: [ConnectionReading] {
+        orderedAllRows.filter { settings.enabledProviderIDs.contains($0.id) }
+    }
+
+    /// Providers not yet added, offered in the native macOS "+" menu.
+    private var availableToAdd: [ConnectionReading] {
+        orderedAllRows.filter { !settings.enabledProviderIDs.contains($0.id) }
     }
 
     var body: some View {
@@ -129,46 +128,72 @@ private struct SettingsFormView: View {
             generalSection
         }
         .formStyle(.grouped)
-        .frame(minWidth: 440, minHeight: 480)
+        .frame(minWidth: 430, minHeight: 420)
     }
 
     private var providersSection: some View {
         Section {
-            HStack(spacing: 8) {
-                Text("Провайдер")
-                    .font(.caption)
+            if activeRows.isEmpty {
+                Text("Нет добавленных провайдеров. Нажмите «Добавить…», чтобы подключить сервис.")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
-                Spacer()
-                Text("Порядок")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 52, alignment: .center)
-                Text("В списке")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 64, alignment: .center)
-                Text("В строке")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 64, alignment: .center)
+                    .padding(.vertical, 6)
+            } else {
+                HStack(spacing: 8) {
+                    Text("Провайдер")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("Порядок")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 48, alignment: .center)
+                    Text("В строке")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 60, alignment: .center)
+                    Spacer()
+                        .frame(width: 24)
+                }
+
+                ForEach(Array(activeRows.enumerated()), id: \.element.id) { index, row in
+                    providerRow(row, index: index, total: activeRows.count)
+                }
             }
 
-            ForEach(Array(orderedRows.enumerated()), id: \.element.id) { index, row in
-                providerRow(row, index: index, total: orderedRows.count)
+            HStack {
+                Menu {
+                    ForEach(availableToAdd) { candidate in
+                        Button {
+                            settings.addProvider(candidate.id)
+                            onChanged(true)
+                        } label: {
+                            let suffix = candidate.installed == true ? " · найден" : ""
+                            Text("\(candidate.name)\(suffix)")
+                        }
+                    }
+                } label: {
+                    Label("Добавить…", systemImage: "plus")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(availableToAdd.isEmpty)
+
+                Spacer()
             }
+            .padding(.top, 2)
         } header: {
             Text("Провайдеры")
         } footer: {
-            Text("Перетаскивайте строки или используйте стрелки ↑↓, чтобы задать порядок в строке меню и списке. «В списке» включает отслеживание; «В строке» выводит компактный блок.")
+            Text("Найденные на Маке сервисы добавляются автоматически. Перетаскивайте строки или используйте ↑↓, чтобы задать порядок; «В строке» выводит блок в строке меню.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 
     private func providerRow(_ row: ConnectionReading, index: Int, total: Int) -> some View {
-        let isTracked = settings.enabledProviderIDs.contains(row.id)
-        let isInMenuBar = settings.menuBarProviderIDs.contains(row.id) && isTracked
-        let visibleIDs = orderedRows.map(\.id)
+        let isInMenuBar = settings.menuBarProviderIDs.contains(row.id)
+        let visibleIDs = activeRows.map(\.id)
 
         return HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal")
@@ -177,7 +202,6 @@ private struct SettingsFormView: View {
                 .help("Перетащите для изменения порядка")
 
             ProviderIconView(providerID: QuotaPresentation.iconID(for: row.id), size: 15)
-                .opacity(row.installed == false ? 0.45 : 1.0)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.name)
@@ -196,7 +220,7 @@ private struct SettingsFormView: View {
                 } label: {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 22, height: 20)
+                        .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.borderless)
                 .disabled(index == 0)
@@ -208,24 +232,13 @@ private struct SettingsFormView: View {
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 22, height: 20)
+                        .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.borderless)
                 .disabled(index >= total - 1)
                 .help("Опустить ниже")
             }
-            .frame(width: 52)
-
-            Toggle("", isOn: Binding(
-                get: { isTracked },
-                set: { newValue in
-                    settings.setEnabled(newValue, for: row.id)
-                    onChanged(newValue)
-                }
-            ))
-            .labelsHidden()
-            .toggleStyle(.checkbox)
-            .frame(width: 64, alignment: .center)
+            .frame(width: 48)
 
             Toggle("", isOn: Binding(
                 get: { isInMenuBar },
@@ -236,8 +249,19 @@ private struct SettingsFormView: View {
             ))
             .labelsHidden()
             .toggleStyle(.checkbox)
-            .disabled(!isTracked)
-            .frame(width: 64, alignment: .center)
+            .frame(width: 60, alignment: .center)
+
+            Button {
+                settings.removeProvider(row.id)
+                onChanged(false)
+            } label: {
+                Image(systemName: "minus.circle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 20)
+            }
+            .buttonStyle(.borderless)
+            .help("Убрать провайдер")
         }
         .padding(.vertical, 2)
         .padding(.horizontal, 4)
@@ -260,7 +284,7 @@ private struct SettingsFormView: View {
     private var notificationsSection: some View {
         Section {
             Toggle(
-                "5-часовые лимиты",
+                "5-часовые лимиты (S)",
                 isOn: Binding(
                     get: { settings.alertSettings.sessionEnabled },
                     set: { newValue in
@@ -271,7 +295,7 @@ private struct SettingsFormView: View {
             )
 
             Toggle(
-                "Недельные лимиты",
+                "Недельные лимиты (W)",
                 isOn: Binding(
                     get: { settings.alertSettings.weeklyEnabled },
                     set: { newValue in
@@ -298,8 +322,8 @@ private struct SettingsFormView: View {
             }
             .disabled(!settings.alertSettings.isAnyEnabled)
 
-            if notificationsDenied {
-                HStack(spacing: 6) {
+            HStack {
+                if notificationsDenied {
                     ProviderWarningIcon(size: 12)
                     Text("Уведомления отключены в Системных настройках macOS.")
                         .font(.caption)
@@ -311,6 +335,16 @@ private struct SettingsFormView: View {
                         }
                     }
                     .controlSize(.small)
+                } else {
+                    Text("Проверить доставку системного уведомления")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Проверить") {
+                        onTestNotification()
+                    }
+                    .controlSize(.small)
+                    .disabled(!settings.isRunningFromAppBundle)
                 }
             }
         } header: {
@@ -342,7 +376,7 @@ private struct SettingsFormView: View {
 
                 Text(
                     settings.menuBarDisplayMode == .alwaysExpanded
-                        ? "Постоянно показывает ряд выбранных провайдеров (верх — 5 ч, низ — неделя)."
+                        ? "Постоянно показывает ряд выбранных провайдеров с S/W."
                         : "Постоянно видна только иконка Inferro; при наведении курсора блок расширяется в ряд провайдеров."
                 )
                 .font(.caption)
