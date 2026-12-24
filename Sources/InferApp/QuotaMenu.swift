@@ -2,13 +2,13 @@ import AppKit
 import QuotaCore
 import SwiftUI
 
-/// Native dropdown menu surface (236pt width, no global hotkeys):
-/// builds provider rows lazily on `prepareForOpen()` and releases SwiftUI hosting views
-/// on `releaseAfterClose()` to keep idle memory footprint minimal.
+/// Native dropdown menu surface modeled after macOS Wi-Fi menu:
+/// circular icon badge + provider name on the left, regular tabular quota values on the right,
+/// Refresh with right-aligned gray Updated timestamp, Settings, and Quit (no hotkeys).
 @MainActor
 final class QuotaMenu {
     let menu = NSMenu()
-    private static let rowWidth: CGFloat = 236
+    private static let rowWidth: CGFloat = 312
 
     private var latestItems: [ProviderDisplayItem] = []
     private var latestUpdated: Date?
@@ -109,7 +109,7 @@ final class QuotaMenu {
                 width: Self.rowWidth
             )
         )
-        view.frame = NSRect(x: 0, y: 0, width: Self.rowWidth, height: 28)
+        view.frame = NSRect(x: 0, y: 0, width: Self.rowWidth, height: 34)
         menuItem.view = view
         return menuItem
     }
@@ -211,14 +211,41 @@ private struct DropdownProviderRowView: View {
     let language: AppLanguage
     let width: CGFloat
 
+    private var primaryTitle: String {
+        item.id == QuotaPresentation.antigravityClaudeID ? "Claude" : item.name
+    }
+
+    private var subtitle: String? {
+        item.id == QuotaPresentation.antigravityClaudeID ? "Antigravity" : nil
+    }
+
     var body: some View {
         HStack(spacing: 10) {
-            ProviderIconView(providerID: item.iconID, size: 17)
-                .help(item.name)
+            ZStack {
+                Circle()
+                    .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.45))
+                ProviderIconView(providerID: item.iconID, size: 14)
+            }
+            .frame(width: 24, height: 24)
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text(primaryTitle)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 10.5, weight: .regular))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 8)
 
             switch item.content {
             case let .dual(session, weekly):
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     metricCluster(
                         label: L10n.periodLabel(session.periodLabel ?? "5h", lang: language) ?? "5h",
                         value: session.formattedValue(showPercentSign: showPercentSign)
@@ -228,23 +255,21 @@ private struct DropdownProviderRowView: View {
                         value: weekly.formattedValue(showPercentSign: showPercentSign)
                     )
                 }
-                Spacer(minLength: 0)
 
             case let .single(metric):
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     if let label = L10n.periodLabel(metric.periodLabel, lang: language) {
                         Text(label)
-                            .font(.system(size: 12, weight: .regular))
+                            .font(.system(size: 11.5, weight: .regular))
                             .foregroundStyle(.secondary)
                     }
                     Text(metric.formattedValue(showPercentSign: showPercentSign))
                         .font(.system(size: 13, weight: .regular).monospacedDigit())
                         .foregroundStyle(.primary)
                 }
-                Spacer(minLength: 0)
 
             case let .warning(reason):
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     ProviderWarningIcon(size: 13)
                     Text(L10n.warningReason(reason, lang: language))
                         .font(.system(size: 12))
@@ -252,24 +277,21 @@ private struct DropdownProviderRowView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
-                Spacer(minLength: 0)
 
             case .loading:
                 Text(L10n.t("Refreshing…", "Обновление…", lang: language))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, 14)
-        .frame(width: width, height: 28, alignment: .leading)
-        .help(item.name)
+        .frame(width: width, height: 34, alignment: .leading)
     }
 
     private func metricCluster(label: String, value: String) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3.5) {
             Text(label)
-                .font(.system(size: 12, weight: .regular))
+                .font(.system(size: 11.5, weight: .regular))
                 .foregroundStyle(.secondary)
             Text(value)
                 .font(.system(size: 13, weight: .regular).monospacedDigit())

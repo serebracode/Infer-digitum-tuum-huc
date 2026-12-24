@@ -316,27 +316,33 @@ private struct GeneralSettingsTab: View {
             }
 
             Section(L10n.t("Notifications", "Уведомления", lang: lang)) {
-                Toggle(
-                    L10n.t("5-hour limits", "5-часовые лимиты", lang: lang),
-                    isOn: Binding(
-                        get: { settings.alertSettings.sessionEnabled },
-                        set: { newValue in
-                            settings.alertSettings.sessionEnabled = newValue
-                            onChanged(false)
-                        }
-                    )
-                )
+                LabeledContent(L10n.t("Notify on", "Уведомлять", lang: lang)) {
+                    HStack(spacing: 14) {
+                        Toggle(
+                            L10n.t("5-hour", "5 часов", lang: lang),
+                            isOn: Binding(
+                                get: { settings.alertSettings.sessionEnabled },
+                                set: { newValue in
+                                    settings.alertSettings.sessionEnabled = newValue
+                                    onChanged(false)
+                                }
+                            )
+                        )
+                        .toggleStyle(.checkbox)
 
-                Toggle(
-                    L10n.t("Weekly limits", "Недельные лимиты", lang: lang),
-                    isOn: Binding(
-                        get: { settings.alertSettings.weeklyEnabled },
-                        set: { newValue in
-                            settings.alertSettings.weeklyEnabled = newValue
-                            onChanged(false)
-                        }
-                    )
-                )
+                        Toggle(
+                            L10n.t("Weekly", "Неделя", lang: lang),
+                            isOn: Binding(
+                                get: { settings.alertSettings.weeklyEnabled },
+                                set: { newValue in
+                                    settings.alertSettings.weeklyEnabled = newValue
+                                    onChanged(false)
+                                }
+                            )
+                        )
+                        .toggleStyle(.checkbox)
+                    }
+                }
 
                 Picker(
                     L10n.t("Warning threshold", "Порог предупреждения", lang: lang),
@@ -419,47 +425,49 @@ private struct ProvidersSettingsTab: View {
     }
 
     var body: some View {
-        Form {
-            Section(L10n.t("My Providers", "Мои провайдеры", lang: lang)) {
-                if activeRows.isEmpty {
-                    Text(L10n.t(
-                        "No providers added.",
-                        "Нет добавленных провайдеров.",
-                        lang: lang
-                    ))
-                    .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(activeRows.enumerated()), id: \.element.id) { index, row in
-                        providerRow(row, index: index, total: activeRows.count)
+        VStack(spacing: 0) {
+            Form {
+                Section(L10n.t("My Providers", "Мои провайдеры", lang: lang)) {
+                    if activeRows.isEmpty {
+                        Text(L10n.t(
+                            "No providers added.",
+                            "Нет добавленных провайдеров.",
+                            lang: lang
+                        ))
+                        .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(Array(activeRows.enumerated()), id: \.element.id) { index, row in
+                            providerRow(row, index: index, total: activeRows.count)
+                        }
                     }
                 }
             }
+            .formStyle(.grouped)
 
             if !availableToAdd.isEmpty {
-                Section {
-                    HStack {
-                        Spacer()
-                        Menu {
-                            ForEach(availableToAdd) { candidate in
-                                Button {
-                                    settings.addProvider(candidate.id)
-                                    onChanged(true)
-                                } label: {
-                                    let suffix = candidate.installed == true
-                                        ? L10n.t(" · Detected", " · Найден", lang: lang)
-                                        : ""
-                                    Text("\(candidate.name)\(suffix)")
-                                }
+                HStack {
+                    Spacer()
+                    Menu {
+                        ForEach(availableToAdd) { candidate in
+                            Button {
+                                settings.addProvider(candidate.id)
+                                onChanged(true)
+                            } label: {
+                                let suffix = candidate.installed == true
+                                    ? L10n.t(" · Detected", " · Найден", lang: lang)
+                                    : ""
+                                Text("\(candidate.name)\(suffix)")
                             }
-                        } label: {
-                            Text(L10n.t("Add Provider…", "Добавить провайдер…", lang: lang))
                         }
-                        .fixedSize()
+                    } label: {
+                        Text(L10n.t("Add Provider…", "Добавить провайдер…", lang: lang))
                     }
+                    .fixedSize()
                 }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 18)
             }
         }
-        .formStyle(.grouped)
     }
 
     private func providerRow(_ row: ConnectionReading, index: Int, total: Int) -> some View {
@@ -470,16 +478,21 @@ private struct ProvidersSettingsTab: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.35))
-                ProviderIconView(providerID: QuotaPresentation.iconID(for: row.id), size: 18)
+                ProviderIconView(providerID: QuotaPresentation.iconID(for: row.id), size: 17)
             }
             .frame(width: 30, height: 30)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.name)
                     .font(.body)
-                Text(L10n.connectionStatus(row.connection, plan: row.plan, lang: lang))
-                    .font(.subheadline)
-                    .foregroundStyle(statusColor(for: row))
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(statusDotColor(for: row))
+                        .frame(width: 7, height: 7)
+                    Text(L10n.connectionStatus(row.connection, plan: row.plan, lang: lang))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Spacer(minLength: 8)
@@ -499,15 +512,35 @@ private struct ProvidersSettingsTab: View {
             .controlSize(.small)
             .help(L10n.t("Show in menu bar", "Показывать в строке меню", lang: lang))
 
-            Button(role: .destructive) {
-                settings.removeProvider(row.id)
-                onChanged(false)
+            Menu {
+                Button(L10n.t("Move Up", "Поднять выше", lang: lang)) {
+                    settings.moveProvider(row.id, by: -1, within: visibleIDs)
+                    onChanged(false)
+                }
+                .disabled(index == 0)
+
+                Button(L10n.t("Move Down", "Опустить ниже", lang: lang)) {
+                    settings.moveProvider(row.id, by: 1, within: visibleIDs)
+                    onChanged(false)
+                }
+                .disabled(index >= total - 1)
+
+                Divider()
+
+                Button(role: .destructive) {
+                    settings.removeProvider(row.id)
+                    onChanged(false)
+                } label: {
+                    Text(L10n.t("Remove", "Удалить", lang: lang))
+                }
             } label: {
-                Text(L10n.t("Remove", "Удалить", lang: lang))
-                    .foregroundStyle(.red)
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.secondary)
             }
-            .buttonStyle(.borderless)
-            .controlSize(.small)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
         }
         .padding(.vertical, 3)
         .background(
@@ -524,36 +557,16 @@ private struct ProvidersSettingsTab: View {
         } isTargeted: { targeted in
             dropTargetID = targeted ? row.id : (dropTargetID == row.id ? nil : dropTargetID)
         }
-        .contextMenu {
-            Button(L10n.t("Move Up", "Поднять выше", lang: lang)) {
-                settings.moveProvider(row.id, by: -1, within: visibleIDs)
-                onChanged(false)
-            }
-            .disabled(index == 0)
-
-            Button(L10n.t("Move Down", "Опустить ниже", lang: lang)) {
-                settings.moveProvider(row.id, by: 1, within: visibleIDs)
-                onChanged(false)
-            }
-            .disabled(index >= total - 1)
-
-            Divider()
-
-            Button(role: .destructive) {
-                settings.removeProvider(row.id)
-                onChanged(false)
-            } label: {
-                Text(L10n.t("Remove", "Удалить", lang: lang))
-            }
-        }
     }
 
-    private func statusColor(for row: ConnectionReading) -> Color {
+    private func statusDotColor(for row: ConnectionReading) -> Color {
         switch row.connection {
+        case "connected":
+            return .green
         case "signInRequired", "stale", "error":
             return .orange
         default:
-            return .secondary
+            return Color(nsColor: .tertiaryLabelColor)
         }
     }
 }
