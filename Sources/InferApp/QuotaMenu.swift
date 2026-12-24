@@ -109,7 +109,7 @@ final class QuotaMenu {
                 width: Self.rowWidth
             )
         )
-        view.frame = NSRect(x: 0, y: 0, width: Self.rowWidth, height: 34)
+        view.frame = NSRect(x: 0, y: 0, width: Self.rowWidth, height: 30)
         menuItem.view = view
         return menuItem
     }
@@ -211,14 +211,6 @@ private struct DropdownProviderRowView: View {
     let language: AppLanguage
     let width: CGFloat
 
-    private var primaryTitle: String {
-        item.id == QuotaPresentation.antigravityClaudeID ? "Claude" : item.name
-    }
-
-    private var subtitle: String? {
-        item.id == QuotaPresentation.antigravityClaudeID ? "Antigravity" : nil
-    }
-
     var body: some View {
         HStack(spacing: 10) {
             ZStack {
@@ -228,45 +220,34 @@ private struct DropdownProviderRowView: View {
             }
             .frame(width: 24, height: 24)
 
-            VStack(alignment: .leading, spacing: 0) {
-                Text(primaryTitle)
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 10.5, weight: .regular))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
+            Text(item.name)
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 10)
 
             switch item.content {
             case let .dual(session, weekly):
-                HStack(spacing: 10) {
-                    metricCluster(
-                        label: L10n.periodLabel(session.periodLabel ?? "5h", lang: language) ?? "5h",
-                        value: session.formattedValue(showPercentSign: showPercentSign)
+                HStack(spacing: 4) {
+                    valueWithUnit(
+                        value: session.formattedValue(showPercentSign: showPercentSign),
+                        unit: shortUnit(for: session.periodLabel ?? "5h")
                     )
-                    metricCluster(
-                        label: L10n.periodLabel(weekly.periodLabel ?? "Weekly", lang: language) ?? "Weekly",
-                        value: weekly.formattedValue(showPercentSign: showPercentSign)
+                    Text("/")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(.tertiary)
+                    valueWithUnit(
+                        value: weekly.formattedValue(showPercentSign: showPercentSign),
+                        unit: shortUnit(for: weekly.periodLabel ?? "Weekly")
                     )
                 }
 
             case let .single(metric):
-                HStack(spacing: 4) {
-                    if let label = L10n.periodLabel(metric.periodLabel, lang: language) {
-                        Text(label)
-                            .font(.system(size: 11.5, weight: .regular))
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(metric.formattedValue(showPercentSign: showPercentSign))
-                        .font(.system(size: 13, weight: .regular).monospacedDigit())
-                        .foregroundStyle(.primary)
-                }
+                valueWithUnit(
+                    value: metric.formattedValue(showPercentSign: showPercentSign),
+                    unit: metric.periodLabel.map(shortUnit(for:))
+                )
 
             case let .warning(reason):
                 HStack(spacing: 5) {
@@ -285,18 +266,27 @@ private struct DropdownProviderRowView: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(width: width, height: 34, alignment: .leading)
+        .frame(width: width, height: 30, alignment: .leading)
     }
 
-    private func metricCluster(label: String, value: String) -> some View {
-        HStack(spacing: 3.5) {
-            Text(label)
-                .font(.system(size: 11.5, weight: .regular))
-                .foregroundStyle(.secondary)
+    private func valueWithUnit(value: String, unit: String?) -> some View {
+        HStack(spacing: 2.5) {
             Text(value)
                 .font(.system(size: 13, weight: .regular).monospacedDigit())
                 .foregroundStyle(.primary)
-                .frame(minWidth: 34, alignment: .leading)
+            if let unit {
+                Text(unit)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func shortUnit(for raw: String) -> String {
+        switch raw {
+        case "5h": return "5h"
+        case "Weekly": return "7d"
+        default: return raw
         }
     }
 }
