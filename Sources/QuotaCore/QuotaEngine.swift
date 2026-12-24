@@ -4,10 +4,27 @@ import Foundation
 public struct QuotaReading: Codable, Equatable, Sendable {
     public let id: String
     public let label: String
+    public let category: QuotaWindowCategory?
     public let usedPercent: Double
     public var remainingPercent: Double { 100 - min(max(usedPercent, 0), 100) }
     public let resetsAt: Date?
     public let startsAt: Date?
+
+    public init(
+        id: String,
+        label: String,
+        category: QuotaWindowCategory? = nil,
+        usedPercent: Double,
+        resetsAt: Date?,
+        startsAt: Date?
+    ) {
+        self.id = id
+        self.label = label
+        self.category = category
+        self.usedPercent = usedPercent
+        self.resetsAt = resetsAt
+        self.startsAt = startsAt
+    }
 }
 
 public struct ConnectionReading: Codable, Equatable, Sendable, Identifiable {
@@ -24,6 +41,34 @@ public struct ConnectionReading: Codable, Equatable, Sendable, Identifiable {
     public let resetExpirations: [Date]
     /// A deliberately narrow diagnostic; never backend response bodies.
     public let failureKind: String?
+
+    public init(
+        id: String,
+        name: String,
+        connection: String,
+        enabled: Bool,
+        installed: Bool?,
+        plan: String?,
+        fetchedAt: Date?,
+        stale: Bool,
+        quotas: [QuotaReading],
+        bankedResets: Int?,
+        resetExpirations: [Date],
+        failureKind: String?
+    ) {
+        self.id = id
+        self.name = name
+        self.connection = connection
+        self.enabled = enabled
+        self.installed = installed
+        self.plan = plan
+        self.fetchedAt = fetchedAt
+        self.stale = stale
+        self.quotas = quotas
+        self.bankedResets = bankedResets
+        self.resetExpirations = resetExpirations
+        self.failureKind = failureKind
+    }
 }
 
 @MainActor
@@ -60,6 +105,7 @@ public final class QuotaEngine {
                 stale: state.isStale,
                 quotas: (snapshot?.windows ?? []).map { w in
                     QuotaReading(id: w.kind.rawValue, label: w.kind.title,
+                                 category: w.kind.renewalCategory?.windowCategory,
                                  usedPercent: w.usedPercent, resetsAt: w.resetsAt, startsAt: w.startsAt)
                 }, bankedResets: snapshot?.resets?.availableCount,
                 resetExpirations: snapshot?.resets?.expirations ?? [],

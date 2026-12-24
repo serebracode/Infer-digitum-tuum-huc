@@ -3,16 +3,20 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 swift build -c release -j 2
 BIN="$(swift build -c release --show-bin-path)/Infer"
-APP="dist/Infer.app"
+APP="dist/Inferro.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 /usr/bin/ditto "$BIN" "$APP/Contents/MacOS/Infer"
 cp LICENSE NOTICE "$APP/Contents/Resources/"
+if [ -f "Resources/Icons/Inferro.icns" ]; then
+  cp "Resources/Icons/Inferro.icns" "$APP/Contents/Resources/Inferro.icns"
+fi
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Infer</string>
-<key>CFBundleDisplayName</key><string>Infer</string>
+<key>CFBundleName</key><string>Inferro</string>
+<key>CFBundleDisplayName</key><string>Inferro</string>
+<key>CFBundleIconFile</key><string>Inferro</string>
 <key>CFBundleIdentifier</key><string>com.serebracode.infer</string>
 <key>CFBundleExecutable</key><string>Infer</string>
 <key>CFBundlePackageType</key><string>APPL</string>

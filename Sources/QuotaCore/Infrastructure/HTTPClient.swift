@@ -27,9 +27,7 @@ protocol HTTPClient: Sendable {
 }
 
 actor URLSessionHTTPClient: HTTPClient {
-    private let session: URLSession
-
-    init() {
+    private static let sharedSession: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.urlCache = nil
@@ -37,7 +35,13 @@ actor URLSessionHTTPClient: HTTPClient {
         configuration.httpShouldSetCookies = false
         configuration.timeoutIntervalForRequest = 20
         configuration.timeoutIntervalForResource = 30
-        session = URLSession(configuration: configuration)
+        return URLSession(configuration: configuration)
+    }()
+
+    private let session: URLSession
+
+    init(session: URLSession = URLSessionHTTPClient.sharedSession) {
+        self.session = session
     }
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {

@@ -2,46 +2,148 @@ import AppKit
 import QuotaCore
 
 @MainActor
-final class AppController: NSObject, NSApplicationDelegate {
-    private let defaults = UserDefaults.standard
+final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let settings = InferSettingsStore()
     private let indicator = MenuBarIndicator()
     private let quotaMenu = QuotaMenu()
     private let connections = ConnectionsWindow()
-    private lazy var enabled = Set(defaults.stringArray(forKey: "enabledProviders") ?? QuotaEngine.providerIDs)
-    private lazy var engine = QuotaEngine(enabledIDs: enabled)
+    private let notifications = NotificationService()
+    private lazy var engine = QuotaEngine(enabledIDs: settings.enabledProviderIDs)
+    private lazy var alertTracker = QuotaAlertTracker(state: settings.loadAlertState())
     private var refreshTask: Task<Void, Never>?
     private var timer: Timer?
+    private var scheduledInterval: TimeInterval = 0
     private var dirty = false
+    private var notificationsDenied = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        quotaMenu.menu.delegate = self
         indicator.item.menu = quotaMenu.menu
-        render(engine.readings)
-        refreshAction()
-        timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refreshAction() }
+        if settings.alertSettings.isAnyEnabled {
+            notifications.requestAuthorizationIfNeeded()
         }
+        refreshNotificationPermissionStatus()
+        render(engine.readings)
+        scheduleRefreshTimer()
+        refreshAction()
     }
-    func applicationWillTerminate(_ notification: Notification) { timer?.invalidate(); refreshTask?.cancel() }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        timer?.invalidate()
+        refreshTask?.cancel()
+    }
+
     @objc func refreshAction() {
-        guard refreshTask == nil else { dirty = true; return }
+        guard refreshTask == nil else {
+            dirty = true
+            return
+        }
+        render(engine.readings, isRefreshing: true)
         refreshTask = Task { [weak self] in
             guard let self else { return }
             let rows = await engine.refresh()
             guard !Task.isCancelled else { return }
-            render(rows); refreshTask = nil
-            if dirty { dirty = false; refreshAction() }
+            evaluateAlerts(rows)
+            refreshTask = nil
+            render(rows, isRefreshing: false)
+            if dirty {
+                dirty = false
+                refreshAction()
+            }
         }
     }
+
     @objc func showConnections() {
-        connections.show(engine.readings) { [weak self] id, isEnabled in
+        settings.refreshLaunchAtLoginStatus()
+        refreshNotificationPermissionStatus()
+        connections.show(
+            rows: engine.readings,
+            settings: settings,
+            notificationsDenied: notificationsDenied
+        ) { [weak self] needsRefresh in
             guard let self else { return }
-            if isEnabled { enabled.insert(id) } else { enabled.remove(id) }
-            defaults.set(Array(enabled).sorted(), forKey: "enabledProviders")
-            engine.setEnabledIDs(enabled); render(engine.readings); refreshAction()
+            engine.setEnabledIDs(settings.enabledProviderIDs)
+            if settings.alertSettings.isAnyEnabled {
+                notifications.requestAuthorizationIfNeeded()
+            }
+            scheduleRefreshTimer()
+            evaluateAlerts(engine.readings)
+            render(engine.readings)
+            if needsRefresh {
+                refreshAction()
+            }
         }
     }
-    @objc func quit() { NSApplication.shared.terminate(nil) }
-    private func render(_ rows: [ConnectionReading]) {
-        indicator.update(rows); quotaMenu.update(rows, target: self); connections.update(rows)
+
+    @objc func quit() {
+        NSApplication.shared.terminate(nil)
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        quotaMenu.prepareForOpen()
+        indicator.setMenuOpen(true)
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        indicator.setMenuOpen(false)
+        quotaMenu.releaseAfterClose()
+    }
+
+    private func scheduleRefreshTimer() {
+        let interval = settings.refreshCadence.timeInterval
+        guard timer == nil || scheduledInterval != interval else { return }
+        timer?.invalidate()
+        scheduledInterval = interval
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refreshAction() }
+        }
+    }
+
+    private func render(_ rows: [ConnectionReading], isRefreshing: Bool? = nil) {
+        let activeRefresh = isRefreshing ?? (refreshTask != nil)
+        let menuBarItems = QuotaPresentation.buildItems(
+            from: rows,
+            order: settings.providerOrder,
+            mode: settings.valueMode,
+            onlyIDs: settings.menuBarProviderIDs
+        )
+        let dropdownItems = QuotaPresentation.buildItems(
+            from: rows,
+            order: settings.providerOrder,
+            mode: settings.valueMode
+        )
+        let lastUpdated = QuotaPresentation.latestSuccessfulFetch(in: rows)
+
+        indicator.update(menuBarItems, mode: settings.menuBarDisplayMode)
+        quotaMenu.update(
+            items: dropdownItems,
+            lastUpdated: lastUpdated,
+            isRefreshing: activeRefresh,
+            target: self
+        )
+        connections.update(
+            rows: rows,
+            settings: settings,
+            notificationsDenied: notificationsDenied
+        )
+    }
+
+    private func evaluateAlerts(_ rows: [ConnectionReading]) {
+        let alerts = alertTracker.evaluate(rows, settings: settings.alertSettings)
+        settings.saveAlertState(alertTracker.state)
+        notifications.post(alerts)
+    }
+
+    private func refreshNotificationPermissionStatus() {
+        Task { [weak self] in
+            guard let self else { return }
+            let denied = await notifications.isAuthorizationDenied()
+            notificationsDenied = denied
+            connections.update(
+                rows: engine.readings,
+                settings: settings,
+                notificationsDenied: denied
+            )
+        }
     }
 }
