@@ -8,7 +8,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let quotaMenu = QuotaMenu()
     private let connections = ConnectionsWindow()
     private let notifications = NotificationService()
-    private lazy var engine = QuotaEngine(enabledIDs: settings.enabledProviderIDs)
+    private lazy var engine = QuotaEngine(enabledIDs: settings.engineEnabledProviderIDs)
     private lazy var alertTracker = QuotaAlertTracker(state: settings.loadAlertState())
     private var refreshTask: Task<Void, Never>?
     private var timer: Timer?
@@ -31,6 +31,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
         refreshTask?.cancel()
+        indicator.invalidate()
     }
 
     @objc func refreshAction() {
@@ -57,12 +58,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.refreshLaunchAtLoginStatus()
         refreshNotificationPermissionStatus()
         connections.show(
-            rows: engine.readings,
+            rows: expandedReadings(from: engine.readings),
             settings: settings,
             notificationsDenied: notificationsDenied
         ) { [weak self] needsRefresh in
             guard let self else { return }
-            engine.setEnabledIDs(settings.enabledProviderIDs)
+            engine.setEnabledIDs(settings.engineEnabledProviderIDs)
             if settings.alertSettings.isAnyEnabled {
                 notifications.requestAuthorizationIfNeeded()
             }
@@ -101,14 +102,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func render(_ rows: [ConnectionReading], isRefreshing: Bool? = nil) {
         let activeRefresh = isRefreshing ?? (refreshTask != nil)
+        let expanded = expandedReadings(from: rows)
         let menuBarItems = QuotaPresentation.buildItems(
-            from: rows,
+            from: expanded,
             order: settings.providerOrder,
             mode: settings.valueMode,
             onlyIDs: settings.menuBarProviderIDs
         )
         let dropdownItems = QuotaPresentation.buildItems(
-            from: rows,
+            from: expanded,
             order: settings.providerOrder,
             mode: settings.valueMode
         )
@@ -122,9 +124,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             target: self
         )
         connections.update(
-            rows: rows,
+            rows: expanded,
             settings: settings,
             notificationsDenied: notificationsDenied
+        )
+    }
+
+    private func expandedReadings(from rows: [ConnectionReading]) -> [ConnectionReading] {
+        QuotaPresentation.expandedReadings(
+            from: rows,
+            enabledDisplayIDs: settings.enabledProviderIDs
         )
     }
 
@@ -140,7 +149,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let denied = await notifications.isAuthorizationDenied()
             notificationsDenied = denied
             connections.update(
-                rows: engine.readings,
+                rows: expandedReadings(from: engine.readings),
                 settings: settings,
                 notificationsDenied: denied
             )

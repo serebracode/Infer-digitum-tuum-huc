@@ -14,6 +14,15 @@ enum ProviderIconDrawing {
         rect: CGRect,
         color: CGColor
     ) {
+        if providerID != "infer", let image = ProviderIconLoader.image(for: providerID) {
+            ProviderIconLoader.drawTemplateImage(
+                image,
+                in: rect,
+                tintColor: NSColor(cgColor: color) ?? .labelColor
+            )
+            return
+        }
+
         context.saveGState()
         defer { context.restoreGState() }
 

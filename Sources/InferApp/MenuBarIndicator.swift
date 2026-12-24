@@ -47,6 +47,12 @@ final class MenuBarIndicator {
         applyVisualState()
     }
 
+    func invalidate() {
+        collapseWorkItem?.cancel()
+        collapseWorkItem = nil
+        stopHoverWatchdog()
+    }
+
     func setMenuOpen(_ open: Bool) {
         isMenuOpen = open
         if open {
@@ -203,9 +209,11 @@ final class MenuBarIndicator {
 /// Pure AppKit view drawing the menu bar strip directly via CoreGraphics + NSString
 /// without SwiftUI hosting, avoiding AttributeGraph/Metal startup cost and layout recursion.
 private final class MenuBarStripNSView: NSView {
-    private static let dualFont = NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .semibold)
-    private static let singleFont = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-    private static let loadingFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+    private static let dualLabelFont = NSFont.systemFont(ofSize: 8.0, weight: .semibold)
+    private static let dualFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
+    private static let singleLabelFont = NSFont.systemFont(ofSize: 8.0, weight: .semibold)
+    private static let singleFont = NSFont.monospacedDigitSystemFont(ofSize: 12.0, weight: .medium)
+    private static let loadingFont = NSFont.systemFont(ofSize: 12.0, weight: .medium)
 
     private static let dualMeasureAttributes: [NSAttributedString.Key: Any] = [.font: dualFont]
     private static let singleMeasureAttributes: [NSAttributedString.Key: Any] = [.font: singleFont]
@@ -274,9 +282,17 @@ private final class MenuBarStripNSView: NSView {
             return
         }
 
+        let dualLabelAttrs: [NSAttributedString.Key: Any] = [
+            .font: Self.dualLabelFont,
+            .foregroundColor: secondaryColor
+        ]
         let dualAttrs: [NSAttributedString.Key: Any] = [
             .font: Self.dualFont,
             .foregroundColor: primaryColor
+        ]
+        let singleLabelAttrs: [NSAttributedString.Key: Any] = [
+            .font: Self.singleLabelFont,
+            .foregroundColor: secondaryColor
         ]
         let singleAttrs: [NSAttributedString.Key: Any] = [
             .font: Self.singleFont,
@@ -295,7 +311,7 @@ private final class MenuBarStripNSView: NSView {
                 height: iconSize
             )
             ProviderIconDrawing.draw(
-                providerID: block.item.id,
+                providerID: block.item.iconID,
                 in: context,
                 rect: iconRect,
                 color: primaryColor.cgColor
@@ -306,28 +322,41 @@ private final class MenuBarStripNSView: NSView {
 
             switch block.item.content {
             case let .dual(session, weekly):
-                let topText = "\(session.percent)%" as NSString
-                let bottomText = "\(weekly.percent)%" as NSString
-                let topSize = topText.size(withAttributes: dualAttrs)
-                let bottomSize = bottomText.size(withAttributes: dualAttrs)
-                let lineGap: CGFloat = -1.0
+                let topLabel = "S" as NSString
+                let bottomLabel = "W" as NSString
+                let topValue = "\(session.percent)%" as NSString
+                let bottomValue = "\(weekly.percent)%" as NSString
+                let topSize = topValue.size(withAttributes: dualAttrs)
+                let bottomSize = bottomValue.size(withAttributes: dualAttrs)
+                let labelHeight = topLabel.size(withAttributes: dualLabelAttrs).height
+                let lineGap: CGFloat = -1.5
                 let totalHeight = topSize.height + bottomSize.height + lineGap
                 let startY = floor((bounds.height - totalHeight) / 2.0)
+                let labelYOffset = floor((topSize.height - labelHeight) / 2.0)
 
-                // Right-aligned tabular digits so "%" signs line up cleanly vertically.
-                let topX = metricX + max(0, metricWidth - topSize.width)
-                let bottomX = metricX + max(0, metricWidth - bottomSize.width)
-                topText.draw(at: NSPoint(x: topX, y: startY), withAttributes: dualAttrs)
-                bottomText.draw(
-                    at: NSPoint(x: bottomX, y: startY + topSize.height + lineGap),
-                    withAttributes: dualAttrs
-                )
+                // Left-aligned S / W micro labels (8pt) + right-aligned tabular percentages (8.5pt).
+                topLabel.draw(at: NSPoint(x: metricX, y: startY + labelYOffset), withAttributes: dualLabelAttrs)
+                let topValueX = metricX + max(9, metricWidth - topSize.width)
+                topValue.draw(at: NSPoint(x: topValueX, y: startY), withAttributes: dualAttrs)
+
+                let bottomY = startY + topSize.height + lineGap
+                bottomLabel.draw(at: NSPoint(x: metricX, y: bottomY + labelYOffset), withAttributes: dualLabelAttrs)
+                let bottomValueX = metricX + max(9, metricWidth - bottomSize.width)
+                bottomValue.draw(at: NSPoint(x: bottomValueX, y: bottomY), withAttributes: dualAttrs)
 
             case let .single(metric):
-                let text = "\(metric.percent)%" as NSString
-                let size = text.size(withAttributes: singleAttrs)
-                let y = floor((bounds.height - size.height) / 2.0)
-                text.draw(at: NSPoint(x: metricX, y: y), withAttributes: singleAttrs)
+                let valueText = "\(metric.percent)%" as NSString
+                let valueSize = valueText.size(withAttributes: singleAttrs)
+                let valueY = floor((bounds.height - valueSize.height) / 2.0)
+                if let prefix = metric.prefix {
+                    let prefixText = prefix as NSString
+                    let prefixSize = prefixText.size(withAttributes: singleLabelAttrs)
+                    let prefixY = floor((bounds.height - prefixSize.height) / 2.0)
+                    prefixText.draw(at: NSPoint(x: metricX, y: prefixY), withAttributes: singleLabelAttrs)
+                    valueText.draw(at: NSPoint(x: metricX + prefixSize.width + 2.0, y: valueY), withAttributes: singleAttrs)
+                } else {
+                    valueText.draw(at: NSPoint(x: metricX, y: valueY), withAttributes: singleAttrs)
+                }
 
             case .warning:
                 if let warning = ProviderIconDrawing.warningTriangleImage(

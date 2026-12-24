@@ -138,7 +138,7 @@ private struct DropdownProviderRowView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            ProviderIconView(providerID: item.id, size: 16)
+            ProviderIconView(providerID: item.iconID, size: 15)
                 .help(item.name)
 
             switch item.content {

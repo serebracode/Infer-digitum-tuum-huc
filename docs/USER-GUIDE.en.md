@@ -23,8 +23,8 @@ Reading menu bar values (system font with tabular digits):
 
 | State | Menu bar appearance |
 |---|---|
-| Dual limits (5-hour + weekly) | Two stacked percentages without `S`/`W`: **top = 5-hour**, **bottom = weekly** |
-| Single limit | One percentage vertically centered next to the icon |
+| Dual limits (5-hour + weekly) | Compact `S` (top = 5-hour) and `W` (bottom = weekly) labels next to the monochrome provider logo |
+| Single limit | One percentage vertically centered next to the logo |
 | Genuine exhaustion | `0%` (remaining mode) or `100%` (used mode) |
 | Error, sign-in required, or `stale` | Yellow warning triangle (unknown states are never rendered as `0%` or `100%`) |
 | Initial fetch | `…` |
@@ -42,7 +42,8 @@ Clicking the menu bar item opens the full list of tracked providers:
 
 ### Providers
 - Connections are discovered automatically from documented local sources (client config files, macOS Keychain, local CLIs).
-- Reorder arrows change the display order for both the dropdown menu and the menu bar strip.
+- Drag-and-drop rows or use the up/down arrows to change the display order for both the dropdown menu and the menu bar strip.
+- When Antigravity reports its built-in Claude pool, it appears as a separate **Claude (Antigravity)** entry with independent visibility and ordering.
 - **In list («В списке»)** enables/disables tracking and dropdown visibility.
 - **In menu bar («В строке»)** toggles the compact block in the menu bar (requires **In list**).
 

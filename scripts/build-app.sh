@@ -7,6 +7,8 @@ APP="dist/Inferro.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 /usr/bin/ditto "$BIN" "$APP/Contents/MacOS/Infer"
 cp LICENSE NOTICE "$APP/Contents/Resources/"
+rm -rf "$APP/Contents/Resources/Icons"
+/usr/bin/ditto "Sources/InferApp/Resources/Icons" "$APP/Contents/Resources/Icons"
 if [ -f "Resources/Icons/Inferro.icns" ]; then
   cp "Resources/Icons/Inferro.icns" "$APP/Contents/Resources/Inferro.icns"
 fi

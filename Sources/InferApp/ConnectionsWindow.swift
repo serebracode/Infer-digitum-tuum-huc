@@ -114,6 +114,7 @@ private struct SettingsFormView: View {
     @ObservedObject var settings: InferSettingsStore
     let notificationsDenied: Bool
     let onChanged: (_ needsRefresh: Bool) -> Void
+    @State private var dropTargetID: String?
 
     private var orderedRows: [ConnectionReading] {
         let byID = Dictionary(uniqueKeysWithValues: readings.map { ($0.id, $0) })
@@ -158,7 +159,7 @@ private struct SettingsFormView: View {
         } header: {
             Text("Провайдеры")
         } footer: {
-            Text("Аккаунты обнаруживаются автоматически из локальных источников. «В списке» включает отслеживание и показ в выпадающем меню; «В строке» выводит компактный блок в строке меню.")
+            Text("Перетаскивайте строки или используйте стрелки ↑↓, чтобы задать порядок в строке меню и списке. «В списке» включает отслеживание; «В строке» выводит компактный блок.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -167,9 +168,15 @@ private struct SettingsFormView: View {
     private func providerRow(_ row: ConnectionReading, index: Int, total: Int) -> some View {
         let isTracked = settings.enabledProviderIDs.contains(row.id)
         let isInMenuBar = settings.menuBarProviderIDs.contains(row.id) && isTracked
+        let visibleIDs = orderedRows.map(\.id)
 
         return HStack(spacing: 8) {
-            ProviderIconView(providerID: row.id, size: 16)
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.tertiary)
+                .help("Перетащите для изменения порядка")
+
+            ProviderIconView(providerID: QuotaPresentation.iconID(for: row.id), size: 15)
                 .opacity(row.installed == false ? 0.45 : 1.0)
 
             VStack(alignment: .leading, spacing: 1) {
@@ -184,7 +191,7 @@ private struct SettingsFormView: View {
 
             HStack(spacing: 2) {
                 Button {
-                    settings.moveProvider(row.id, by: -1)
+                    settings.moveProvider(row.id, by: -1, within: visibleIDs)
                     onChanged(false)
                 } label: {
                     Image(systemName: "chevron.up")
@@ -196,7 +203,7 @@ private struct SettingsFormView: View {
                 .help("Поднять выше")
 
                 Button {
-                    settings.moveProvider(row.id, by: 1)
+                    settings.moveProvider(row.id, by: 1, within: visibleIDs)
                     onChanged(false)
                 } label: {
                     Image(systemName: "chevron.down")
@@ -233,6 +240,21 @@ private struct SettingsFormView: View {
             .frame(width: 64, alignment: .center)
         }
         .padding(.vertical, 2)
+        .padding(.horizontal, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(dropTargetID == row.id ? Color.accentColor.opacity(0.14) : Color.clear)
+        )
+        .contentShape(Rectangle())
+        .draggable(row.id)
+        .dropDestination(for: String.self) { droppedIDs, _ in
+            guard let sourceID = droppedIDs.first, sourceID != row.id else { return false }
+            settings.moveProvider(sourceID, to: row.id)
+            onChanged(false)
+            return true
+        } isTargeted: { targeted in
+            dropTargetID = targeted ? row.id : (dropTargetID == row.id ? nil : dropTargetID)
+        }
     }
 
     private var notificationsSection: some View {

@@ -112,11 +112,11 @@ public enum MenuBarStripLayout {
             switch item.content {
             case let .dual(session, weekly):
                 metricWidth = ceil(max(
-                    measureDual("\(session.percent)%"),
-                    measureDual("\(weekly.percent)%")
+                    measureDual(session.labeledCompactText),
+                    measureDual(weekly.labeledCompactText)
                 ))
             case let .single(metric):
-                metricWidth = ceil(measureSingle("\(metric.percent)%"))
+                metricWidth = ceil(measureSingle(metric.labeledCompactText))
             case .warning:
                 metricWidth = warningIconSize
             case .loading:
@@ -164,6 +164,13 @@ public struct QuotaMetricValue: Equatable, Sendable {
     public var compactText: String {
         "\(percent)%"
     }
+
+    public var labeledCompactText: String {
+        if let prefix {
+            return "\(prefix) \(percent)%"
+        }
+        return "\(percent)%"
+    }
 }
 
 public enum ProviderDisplayContent: Equatable, Sendable {
@@ -179,6 +186,7 @@ public enum ProviderDisplayContent: Equatable, Sendable {
 
 public struct ProviderDisplayItem: Equatable, Identifiable, Sendable {
     public let id: String
+    public let iconID: String
     public let name: String
     public let connection: String
     public let stale: Bool
@@ -187,6 +195,7 @@ public struct ProviderDisplayItem: Equatable, Identifiable, Sendable {
 
     public init(
         id: String,
+        iconID: String? = nil,
         name: String,
         connection: String,
         stale: Bool,
@@ -194,6 +203,7 @@ public struct ProviderDisplayItem: Equatable, Identifiable, Sendable {
         content: ProviderDisplayContent
     ) {
         self.id = id
+        self.iconID = iconID ?? id
         self.name = name
         self.connection = connection
         self.stale = stale
@@ -203,6 +213,73 @@ public struct ProviderDisplayItem: Equatable, Identifiable, Sendable {
 }
 
 public enum QuotaPresentation {
+    /// Virtual display entry backed by Antigravity's built-in Claude pool (`claudePool` / `claudePoolWeekly`).
+    public static let antigravityClaudeID = "antigravity.claude"
+
+    /// Expands provider readings by splitting Antigravity's built-in Claude pool into
+    /// its own displayable/orderable entry when present.
+    public static func expandedReadings(
+        from readings: [ConnectionReading],
+        enabledDisplayIDs: Set<String>? = nil
+    ) -> [ConnectionReading] {
+        var result: [ConnectionReading] = []
+        result.reserveCapacity(readings.count + 1)
+
+        for row in readings {
+            guard row.id == "antigravity" else {
+                result.append(row)
+                continue
+            }
+
+            let claudeQuotas = row.quotas.filter {
+                $0.id == "claudePool" || $0.id == "claudePoolWeekly"
+            }
+            let primaryQuotas = row.quotas.filter {
+                $0.id != "claudePool" && $0.id != "claudePoolWeekly"
+            }
+
+            let primaryRow = ConnectionReading(
+                id: row.id,
+                name: row.name,
+                connection: row.connection,
+                enabled: row.enabled,
+                installed: row.installed,
+                plan: row.plan,
+                fetchedAt: row.fetchedAt,
+                stale: row.stale,
+                quotas: primaryQuotas,
+                bankedResets: row.bankedResets,
+                resetExpirations: row.resetExpirations,
+                failureKind: row.failureKind
+            )
+            result.append(primaryRow)
+
+            if !claudeQuotas.isEmpty {
+                let isEnabled = row.enabled && (enabledDisplayIDs?.contains(antigravityClaudeID) ?? true)
+                let claudeRow = ConnectionReading(
+                    id: antigravityClaudeID,
+                    name: "Claude (Antigravity)",
+                    connection: isEnabled ? row.connection : "disabled",
+                    enabled: isEnabled,
+                    installed: row.installed,
+                    plan: row.plan,
+                    fetchedAt: row.fetchedAt,
+                    stale: row.stale,
+                    quotas: claudeQuotas,
+                    bankedResets: nil,
+                    resetExpirations: [],
+                    failureKind: row.failureKind
+                )
+                result.append(claudeRow)
+            }
+        }
+
+        return result
+    }
+
+    public static func iconID(for displayID: String) -> String {
+        displayID == antigravityClaudeID ? "claude" : displayID
+    }
     /// Builds display items in the user's preferred order for enabled, detected providers.
     public static func buildItems(
         from readings: [ConnectionReading],
@@ -265,6 +342,7 @@ public enum QuotaPresentation {
 
         return ProviderDisplayItem(
             id: row.id,
+            iconID: iconID(for: row.id),
             name: row.name,
             connection: row.connection,
             stale: row.stale,

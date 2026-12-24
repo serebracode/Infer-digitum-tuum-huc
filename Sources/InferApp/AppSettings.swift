@@ -35,6 +35,7 @@ final class InferSettingsStore: ObservableObject {
         static let refreshCadence = "refreshCadence.v1"
         static let alertSettings = "quotaAlertSettings.v1"
         static let alertState = "quotaAlertState.v1"
+        static let antigravityClaudeSeeded = "antigravityClaudeSeeded.v1"
     }
 
     private let defaults: UserDefaults
@@ -84,20 +85,60 @@ final class InferSettingsStore: ObservableObject {
     @Published private(set) var launchAtLoginEnabled: Bool = false
     @Published private(set) var launchAtLoginMessage: String?
 
+    static var defaultDisplayOrder: [String] {
+        var ids = QuotaEngine.providerIDs
+        if let index = ids.firstIndex(of: "antigravity") {
+            ids.insert(QuotaPresentation.antigravityClaudeID, at: index + 1)
+        } else {
+            ids.append(QuotaPresentation.antigravityClaudeID)
+        }
+        return ids
+    }
+
+    var engineEnabledProviderIDs: Set<String> {
+        var ids = enabledProviderIDs.intersection(Set(QuotaEngine.providerIDs))
+        if enabledProviderIDs.contains(QuotaPresentation.antigravityClaudeID) {
+            ids.insert("antigravity")
+        }
+        return ids
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let allIDs = QuotaEngine.providerIDs
+        let allIDs = Self.defaultDisplayOrder
 
-        self.enabledProviderIDs = Set(
-            defaults.stringArray(forKey: Key.enabledProviders) ?? allIDs
-        )
-        self.menuBarProviderIDs = Set(
-            defaults.stringArray(forKey: Key.menuBarProviders) ?? allIDs
-        )
-        self.providerOrder = QuotaPresentation.normalizedOrder(
+        var initialEnabled = Set(defaults.stringArray(forKey: Key.enabledProviders) ?? allIDs)
+        var initialMenuBar = Set(defaults.stringArray(forKey: Key.menuBarProviders) ?? allIDs)
+        var initialOrder = QuotaPresentation.normalizedOrder(
             defaults.stringArray(forKey: Key.providerOrder) ?? allIDs,
             knownIDs: allIDs
         )
+
+        // One-time seed so existing installs automatically surface Antigravity's built-in Claude pool.
+        if defaults.object(forKey: Key.antigravityClaudeSeeded) == nil {
+            let claudePoolID = QuotaPresentation.antigravityClaudeID
+            if initialEnabled.contains("antigravity") {
+                initialEnabled.insert(claudePoolID)
+            }
+            if initialMenuBar.contains("antigravity") {
+                initialMenuBar.insert(claudePoolID)
+            }
+            if let agIndex = initialOrder.firstIndex(of: "antigravity"),
+               let poolIndex = initialOrder.firstIndex(of: claudePoolID),
+               poolIndex != agIndex + 1 {
+                initialOrder.remove(at: poolIndex)
+                let insertAt = initialOrder.firstIndex(of: "antigravity").map { $0 + 1 } ?? initialOrder.count
+                initialOrder.insert(claudePoolID, at: insertAt)
+            }
+            defaults.set(true, forKey: Key.antigravityClaudeSeeded)
+            defaults.set(Array(initialEnabled).sorted(), forKey: Key.enabledProviders)
+            defaults.set(Array(initialMenuBar).sorted(), forKey: Key.menuBarProviders)
+            defaults.set(initialOrder, forKey: Key.providerOrder)
+        }
+
+        self.enabledProviderIDs = initialEnabled
+        self.menuBarProviderIDs = initialMenuBar
+        self.providerOrder = initialOrder
         self.valueMode = defaults.string(forKey: Key.valueMode)
             .flatMap(QuotaValueMode.init(rawValue:)) ?? .remaining
         self.menuBarDisplayMode = defaults.string(forKey: Key.menuBarDisplayMode)
@@ -128,9 +169,16 @@ final class InferSettingsStore: ObservableObject {
     func setEnabled(_ enabled: Bool, for providerID: String) {
         if enabled {
             enabledProviderIDs.insert(providerID)
+            if providerID == QuotaPresentation.antigravityClaudeID {
+                enabledProviderIDs.insert("antigravity")
+            }
         } else {
             enabledProviderIDs.remove(providerID)
             menuBarProviderIDs.remove(providerID)
+            if providerID == "antigravity" {
+                enabledProviderIDs.remove(QuotaPresentation.antigravityClaudeID)
+                menuBarProviderIDs.remove(QuotaPresentation.antigravityClaudeID)
+            }
         }
     }
 
@@ -143,20 +191,32 @@ final class InferSettingsStore: ObservableObject {
         }
     }
 
-    func moveProvider(_ providerID: String, by offset: Int) {
-        guard let index = providerOrder.firstIndex(of: providerID) else { return }
-        let target = min(max(index + offset, 0), providerOrder.count - 1)
-        guard target != index else { return }
+    func moveProvider(_ providerID: String, by offset: Int, within visibleIDs: [String]? = nil) {
+        let scope = visibleIDs.map { subset in
+            let included = Set(subset)
+            return providerOrder.filter { included.contains($0) }
+        } ?? providerOrder
+        guard let index = scope.firstIndex(of: providerID) else { return }
+        let targetIndex = min(max(index + offset, 0), scope.count - 1)
+        guard targetIndex != index else { return }
+        moveProvider(providerID, to: scope[targetIndex])
+    }
+
+    func moveProvider(_ sourceID: String, to targetID: String) {
+        guard sourceID != targetID,
+              let sourceIndex = providerOrder.firstIndex(of: sourceID),
+              let targetIndex = providerOrder.firstIndex(of: targetID)
+        else { return }
         var updated = providerOrder
-        updated.remove(at: index)
-        updated.insert(providerID, at: target)
+        updated.remove(at: sourceIndex)
+        updated.insert(sourceID, at: targetIndex)
         providerOrder = updated
     }
 
     func refreshLaunchAtLoginStatus() {
         guard isRunningFromAppBundle else {
             launchAtLoginEnabled = false
-            launchAtLoginMessage = "Доступно при запуске из Inferro.app"
+            launchAtLoginMessage = "Доступно при запуске из Infer.app"
             return
         }
         let status = SMAppService.mainApp.status
@@ -172,7 +232,7 @@ final class InferSettingsStore: ObservableObject {
     func setLaunchAtLogin(_ enabled: Bool) {
         guard isRunningFromAppBundle else {
             launchAtLoginEnabled = false
-            launchAtLoginMessage = "Доступно при запуске из Inferro.app"
+            launchAtLoginMessage = "Доступно при запуске из Infer.app"
             return
         }
         do {

@@ -27,7 +27,7 @@ protocol HTTPClient: Sendable {
 }
 
 actor URLSessionHTTPClient: HTTPClient {
-    private static let sharedSession: URLSession = {
+    static let sharedSession: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.urlCache = nil
@@ -38,7 +38,7 @@ actor URLSessionHTTPClient: HTTPClient {
         return URLSession(configuration: configuration)
     }()
 
-    private let session: URLSession
+    nonisolated let session: URLSession
 
     init(session: URLSession = URLSessionHTTPClient.sharedSession) {
         self.session = session

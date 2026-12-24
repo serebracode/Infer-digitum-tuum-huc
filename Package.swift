@@ -10,7 +10,11 @@ let package = Package(
     ],
     targets: [
         .target(name: "QuotaCore"),
-        .executableTarget(name: "InferApp", dependencies: ["QuotaCore"]),
+        .executableTarget(
+            name: "InferApp",
+            dependencies: ["QuotaCore"],
+            resources: [.copy("Resources/Icons")]
+        ),
         .testTarget(name: "QuotaCoreTests", dependencies: ["QuotaCore"])
     ]
 )

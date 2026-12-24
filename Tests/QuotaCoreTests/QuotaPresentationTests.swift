@@ -149,6 +149,45 @@ final class QuotaPresentationTests: XCTestCase {
         )
     }
 
+    func testExpandsAntigravityBuiltInClaudePoolIntoSeparateOrderableEntry() {
+        let antigravity = makeReading(
+            id: "antigravity",
+            name: "Antigravity",
+            quotas: [
+                QuotaReading(id: "session", label: "Session", category: .session, usedPercent: 4, resetsAt: nil, startsAt: nil),
+                QuotaReading(id: "weekly", label: "Weekly", category: .weekly, usedPercent: 13, resetsAt: nil, startsAt: nil),
+                QuotaReading(id: "claudePool", label: "Claude", category: .session, usedPercent: 0, resetsAt: nil, startsAt: nil),
+                QuotaReading(id: "claudePoolWeekly", label: "Claude Weekly", category: .weekly, usedPercent: 20, resetsAt: nil, startsAt: nil)
+            ]
+        )
+
+        let expanded = QuotaPresentation.expandedReadings(from: [antigravity])
+        XCTAssertEqual(expanded.map(\.id), ["antigravity", QuotaPresentation.antigravityClaudeID])
+
+        let items = QuotaPresentation.buildItems(
+            from: expanded,
+            order: [QuotaPresentation.antigravityClaudeID, "antigravity"],
+            mode: .remaining
+        )
+        XCTAssertEqual(items.map(\.id), [QuotaPresentation.antigravityClaudeID, "antigravity"])
+        XCTAssertEqual(items[0].iconID, "claude")
+        XCTAssertEqual(
+            items[0].content,
+            .dual(
+                session: QuotaMetricValue(prefix: "S", periodLabel: "5 ч", percent: 100, isExhausted: false),
+                weekly: QuotaMetricValue(prefix: "W", periodLabel: "Неделя", percent: 80, isExhausted: false)
+            )
+        )
+        XCTAssertEqual(items[1].iconID, "antigravity")
+        XCTAssertEqual(
+            items[1].content,
+            .dual(
+                session: QuotaMetricValue(prefix: "S", periodLabel: "5 ч", percent: 96, isExhausted: false),
+                weekly: QuotaMetricValue(prefix: "W", periodLabel: "Неделя", percent: 87, isExhausted: false)
+            )
+        )
+    }
+
     func testMenuBarHoverStateTransitionsPreventCollapseWhileMenuOpenOrPointerInside() {
         XCTAssertTrue(MenuBarExpansionLogic.shouldExpandOnMouseEnter(mode: .compactHover, hasItems: true, isHoverExpanded: false))
         XCTAssertFalse(MenuBarExpansionLogic.shouldExpandOnMouseEnter(mode: .compactHover, hasItems: false, isHoverExpanded: false))
@@ -201,21 +240,21 @@ final class QuotaPresentationTests: XCTestCase {
 
         XCTAssertFalse(strip.showsCompactMarkOnly)
         XCTAssertEqual(strip.blocks.count, 4)
-        // codex: "100%" (4*6=24) vs "45%" (3*6=18) -> metricWidth 24, blockWidth 15+4+24 = 43
+        // codex: "S 100%" (6*6=36) vs "W 45%" (5*6=30) -> metricWidth 36, blockWidth 15+4+36 = 55
         XCTAssertEqual(strip.blocks[0].x, 6.0)
-        XCTAssertEqual(strip.blocks[0].metricWidth, 24.0)
-        XCTAssertEqual(strip.blocks[0].width, 43.0)
-        // grok: "30%" (3*8=24) -> x = 6 + 43 + 10 = 59, blockWidth 15+4+24 = 43
-        XCTAssertEqual(strip.blocks[1].x, 59.0)
-        XCTAssertEqual(strip.blocks[1].width, 43.0)
-        // zai warning: metricWidth 13 -> x = 59 + 43 + 10 = 112, blockWidth 15+4+13 = 32
-        XCTAssertEqual(strip.blocks[2].x, 112.0)
+        XCTAssertEqual(strip.blocks[0].metricWidth, 36.0)
+        XCTAssertEqual(strip.blocks[0].width, 55.0)
+        // grok: "W 30%" (5*8=40) -> x = 6 + 55 + 10 = 71, blockWidth 15+4+40 = 59
+        XCTAssertEqual(strip.blocks[1].x, 71.0)
+        XCTAssertEqual(strip.blocks[1].width, 59.0)
+        // zai warning: metricWidth 13 -> x = 71 + 59 + 10 = 140, blockWidth 15+4+13 = 32
+        XCTAssertEqual(strip.blocks[2].x, 140.0)
         XCTAssertEqual(strip.blocks[2].width, 32.0)
-        // claude loading: metricWidth 10 -> x = 112 + 32 + 10 = 154, blockWidth 15+4+10 = 29
-        XCTAssertEqual(strip.blocks[3].x, 154.0)
+        // claude loading: metricWidth 10 -> x = 140 + 32 + 10 = 182, blockWidth 15+4+10 = 29
+        XCTAssertEqual(strip.blocks[3].x, 182.0)
         XCTAssertEqual(strip.blocks[3].width, 29.0)
-        // totalWidth = 154 + 29 + 6 = 189
-        XCTAssertEqual(strip.totalWidth, 189.0)
+        // totalWidth = 182 + 29 + 6 = 217
+        XCTAssertEqual(strip.totalWidth, 217.0)
     }
 
     private func makeReading(
