@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+swift build -c release -j 2
+BIN="$(swift build -c release --show-bin-path)/Infer"
+APP="dist/Infer.app"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+/usr/bin/ditto "$BIN" "$APP/Contents/MacOS/Infer"
+cp LICENSE NOTICE "$APP/Contents/Resources/"
+cat > "$APP/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Infer</string>
+<key>CFBundleDisplayName</key><string>Infer</string>
+<key>CFBundleIdentifier</key><string>com.serebracode.infer</string>
+<key>CFBundleExecutable</key><string>Infer</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSUIElement</key><true/>
+</dict></plist>
+PLIST
+/usr/bin/plutil -lint "$APP/Contents/Info.plist"
+/usr/bin/codesign --force --sign - "$APP"
+/usr/bin/codesign --verify --deep --strict "$APP"
+echo "Built $APP (local ad-hoc signing)"

@@ -1,0 +1,13 @@
+.DS_Store
+.build/
+.swiftpm/
+.research/
+dist/
+*.xcuserstate
+xcuserdata/
+.env
+.env.*
+*.key
+*.pem
+credentials.json
+auth.json
