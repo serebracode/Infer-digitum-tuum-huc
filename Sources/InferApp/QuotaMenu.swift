@@ -64,7 +64,6 @@ final class QuotaMenu {
             menu.addItem(makeProvidersCardMenuItem(latestItems, language: lang))
         }
 
-        menu.addItem(.separator())
         menu.addItem(makeRefreshMenuItem(language: lang))
         menu.addItem(.separator())
 
@@ -92,10 +91,14 @@ final class QuotaMenu {
         language: AppLanguage
     ) -> NSMenuItem {
         let menuItem = NSMenuItem()
-        let rowHeight: CGFloat = 34
-        let cardVerticalPadding: CGFloat = 6
-        let outerVerticalPadding: CGFloat = 8
-        let totalHeight = CGFloat(items.count) * rowHeight + cardVerticalPadding * 2 + outerVerticalPadding
+        let rowHeight: CGFloat = 30
+        let cardVerticalPadding: CGFloat = 5
+        let outerTopPadding: CGFloat = 2
+        let outerBottomPadding: CGFloat = 4
+        let totalHeight = CGFloat(items.count) * rowHeight
+            + cardVerticalPadding * 2
+            + outerTopPadding
+            + outerBottomPadding
         let view = NSHostingView(
             rootView: DropdownProvidersCardView(
                 items: items,
@@ -208,16 +211,11 @@ private struct DropdownProvidersCardView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+            ForEach(items) { item in
                 DropdownProviderRowView(item: item, language: language, height: rowHeight)
-                if index < items.count - 1 {
-                    Divider()
-                        .padding(.leading, 46)
-                        .padding(.trailing, 10)
-                }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color(nsColor: .controlBackgroundColor))
@@ -227,7 +225,8 @@ private struct DropdownProvidersCardView: View {
                 .strokeBorder(Color(nsColor: .separatorColor).opacity(0.45), lineWidth: 0.5)
         )
         .padding(.horizontal, 6)
-        .padding(.vertical, 4)
+        .padding(.top, 2)
+        .padding(.bottom, 4)
         .frame(width: width)
     }
 }
@@ -239,12 +238,7 @@ private struct DropdownProviderRowView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.45))
-                ProviderIconView(providerID: item.iconID, size: 14)
-            }
-            .frame(width: 24, height: 24)
+            ProviderIconView(providerID: item.iconID, size: 21)
 
             Text(item.name)
                 .font(.system(size: 13, weight: .regular))
@@ -294,7 +288,8 @@ private struct DropdownProviderRowView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, 8)
+        .padding(.trailing, 12)
         .frame(height: height, alignment: .leading)
     }
 
