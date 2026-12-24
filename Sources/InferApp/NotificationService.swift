@@ -39,7 +39,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func sendTestNotification() async -> NotificationTestResult {
+    func sendTestNotification(language: AppLanguage) async -> NotificationTestResult {
         guard let center else {
             return .unavailable
         }
@@ -67,7 +67,11 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         do {
             let content = UNMutableNotificationContent()
             content.title = "Inferro"
-            content.body = "Notifications are enabled for 5-hour and weekly quota limits."
+            content.body = L10n.t(
+                "Notifications are enabled for 5-hour and weekly quota limits.",
+                "Уведомления для 5-часовых и недельных лимитов включены.",
+                lang: language
+            )
             content.sound = .default
             let request = UNNotificationRequest(
                 identifier: "inferro.test.\(UUID().uuidString)",
@@ -126,12 +130,12 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func post(_ alerts: [QuotaAlert], now: Date = Date()) {
+    func post(_ alerts: [QuotaAlert], language: AppLanguage, now: Date = Date()) {
         guard let center, !alerts.isEmpty else { return }
         for alert in alerts {
             let content = UNMutableNotificationContent()
-            content.title = Self.title(for: alert)
-            content.body = Self.body(for: alert, now: now)
+            content.title = Self.title(for: alert, language: language)
+            content.body = Self.body(for: alert, language: language, now: now)
             content.sound = .default
 
             let request = UNNotificationRequest(
@@ -151,32 +155,57 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         completionHandler([.banner, .list, .sound])
     }
 
-    static func title(for alert: QuotaAlert) -> String {
-        let windowName = alert.category == .session
-            ? "\(alert.quotaLabel) (5h)"
-            : alert.quotaLabel
-        switch alert.severity {
-        case .low:
-            return "\(alert.providerName): \(windowName) quota low"
-        case .exhausted:
-            return "\(alert.providerName): \(windowName) quota exhausted"
+    static func title(for alert: QuotaAlert, language: AppLanguage) -> String {
+        switch language {
+        case .en:
+            let windowName = alert.category == .session
+                ? "\(alert.quotaLabel) (5h)"
+                : alert.quotaLabel
+            switch alert.severity {
+            case .low:
+                return "\(alert.providerName): \(windowName) quota low"
+            case .exhausted:
+                return "\(alert.providerName): \(windowName) quota exhausted"
+            }
+        case .ru:
+            let windowName = alert.category == .session
+                ? "5-часовой лимит"
+                : "недельный лимит"
+            switch alert.severity {
+            case .low:
+                return "\(alert.providerName): \(windowName) подходит к концу"
+            case .exhausted:
+                return "\(alert.providerName): \(windowName) исчерпан"
+            }
         }
     }
 
-    static func body(for alert: QuotaAlert, now: Date = Date()) -> String {
+    static func body(for alert: QuotaAlert, language: AppLanguage, now: Date = Date()) -> String {
         let remaining = Int(alert.remainingPercent.rounded())
-        let statusText = alert.severity == .exhausted
-            ? "0% remaining"
-            : "\(remaining)% remaining"
+        let statusText: String
+        switch language {
+        case .en:
+            statusText = alert.severity == .exhausted
+                ? "0% remaining"
+                : "\(remaining)% remaining"
+        case .ru:
+            statusText = alert.severity == .exhausted
+                ? "Осталось 0%"
+                : "Осталось \(remaining)%"
+        }
         guard let resetsAt = alert.resetsAt else { return statusText }
         let interval = resetsAt.timeIntervalSince(now)
         guard interval > 60 else { return statusText }
         let formatter = DateComponentsFormatter()
+        var calendar = Calendar.current
+        calendar.locale = Locale(identifier: language == .ru ? "ru_RU" : "en_US_POSIX")
+        formatter.calendar = calendar
         formatter.unitsStyle = .abbreviated
         formatter.maximumUnitCount = 2
         formatter.allowedUnits = interval >= 86_400 ? [.day, .hour] : [.hour, .minute]
         if let relative = formatter.string(from: interval) {
-            return "\(statusText) · resets in \(relative)"
+            let prefix = L10n.t("resets in", "сброс через", lang: language)
+            return "\(statusText) · \(prefix) \(relative)"
         }
         return statusText
     }

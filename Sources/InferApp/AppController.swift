@@ -95,7 +95,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ),
             onTestNotification: { [weak self] in
                 guard let self else { return .unavailable }
-                let result = await notifications.sendTestNotification()
+                let result = await notifications.sendTestNotification(language: settings.language)
                 refreshNotificationPermissionStatus()
                 return result
             },
@@ -188,7 +188,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func evaluateAlerts(_ rows: [ConnectionReading]) {
         let alerts = alertTracker.evaluate(rows, settings: settings.alertSettings)
         settings.saveAlertState(alertTracker.state)
-        notifications.post(alerts)
+        notifications.post(alerts, language: settings.language)
     }
 
     private func checkForUpdates() async {
