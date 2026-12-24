@@ -250,17 +250,12 @@ private struct DropdownProviderRowView: View {
 
             switch item.content {
             case let .dual(session, weekly):
-                HStack(spacing: 4) {
+                HStack(spacing: 12) {
                     valueWithUnit(
                         value: session.formattedValue(showPercentSign: true),
                         unit: shortUnit(for: session.periodLabel ?? "5h")
                     )
                     .frame(width: 56, alignment: .trailing)
-
-                    Text("/")
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 8, alignment: .center)
 
                     valueWithUnit(
                         value: weekly.formattedValue(showPercentSign: true),
@@ -273,18 +268,18 @@ private struct DropdownProviderRowView: View {
             case let .single(metric):
                 let unit = metric.periodLabel.map(shortUnit(for:))
                 if unit == "5h" {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 12) {
                         valueWithUnit(
                             value: metric.formattedValue(showPercentSign: true),
                             unit: unit
                         )
                         .frame(width: 56, alignment: .trailing)
-                        Spacer().frame(width: 68)
+                        Spacer().frame(width: 56)
                     }
                     .fixedSize(horizontal: true, vertical: false)
                 } else if unit == "7d" {
-                    HStack(spacing: 4) {
-                        Spacer().frame(width: 68)
+                    HStack(spacing: 12) {
+                        Spacer().frame(width: 56)
                         valueWithUnit(
                             value: metric.formattedValue(showPercentSign: true),
                             unit: unit
