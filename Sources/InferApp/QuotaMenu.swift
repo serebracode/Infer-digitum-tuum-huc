@@ -4,23 +4,26 @@ import SwiftUI
 
 /// Native dropdown menu surface:
 /// provider card on top (icon + name left, aligned 5h / 7d quota columns right),
-/// followed by Settings and Quit (no hotkeys).
+/// gray non-interactive last-updated status, Settings, and Quit (no hotkeys).
 @MainActor
 final class QuotaMenu {
     let menu = NSMenu()
     private static let rowWidth: CGFloat = 336
 
     private var latestItems: [ProviderDisplayItem] = []
+    private var latestUpdated: Date?
     private var latestLanguage: AppLanguage = .en
     private weak var latestTarget: AppController?
     private var isOpen = false
 
     func update(
         items: [ProviderDisplayItem],
+        lastUpdated: Date?,
         language: AppLanguage,
         target: AppController
     ) {
         latestItems = items
+        latestUpdated = lastUpdated
         latestLanguage = language
         latestTarget = target
 
@@ -54,6 +57,16 @@ final class QuotaMenu {
         } else {
             menu.addItem(makeProvidersCardMenuItem(latestItems, language: lang))
         }
+
+        let updatedTitle: String = if let latestUpdated {
+            "\(L10n.t("Updated", "Обновлено", lang: lang)) \(Self.formatTimestamp(latestUpdated, language: lang))"
+        } else {
+            L10n.t("Updating…", "Обновление…", lang: lang)
+        }
+        let updatedItem = NSMenuItem(title: updatedTitle, action: nil, keyEquivalent: "")
+        updatedItem.isEnabled = false
+        menu.addItem(updatedItem)
+        menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(
             title: L10n.t("Settings…", "Настройки…", lang: lang),
@@ -98,6 +111,23 @@ final class QuotaMenu {
         view.frame = NSRect(x: 0, y: 0, width: Self.rowWidth, height: totalHeight)
         menuItem.view = view
         return menuItem
+    }
+
+    private static func formatTimestamp(_ date: Date, language: AppLanguage) -> String {
+        let calendar = Calendar.current
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: language == .ru ? "ru_RU" : "en_US_POSIX")
+        if calendar.isDateInToday(date) {
+            formatter.dateFormat = "HH:mm"
+            return formatter.string(from: date)
+        } else if calendar.isDateInYesterday(date) {
+            formatter.dateFormat = "HH:mm"
+            let label = L10n.t("Yesterday", "вчера", lang: language)
+            return "\(label) \(formatter.string(from: date))"
+        } else {
+            formatter.dateFormat = language == .ru ? "d MMM HH:mm" : "MMM d HH:mm"
+            return formatter.string(from: date)
+        }
     }
 }
 

@@ -144,7 +144,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func render(_ rows: [ConnectionReading], isRefreshing: Bool? = nil) {
-        let activeRefresh = isRefreshing ?? (refreshTask != nil)
         let expanded = expandedReadings(from: rows)
         let menuBarItems = QuotaPresentation.buildItems(
             from: expanded,
@@ -168,6 +167,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
         quotaMenu.update(
             items: dropdownItems,
+            lastUpdated: lastUpdated,
             language: settings.language,
             target: self
         )
