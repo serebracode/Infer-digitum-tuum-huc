@@ -272,7 +272,7 @@ private struct GeneralSettingsTab: View {
                     Text(L10n.t("Remaining", "Остаток", lang: lang)).tag(QuotaValueMode.remaining)
                     Text(L10n.t("Used", "Расход", lang: lang)).tag(QuotaValueMode.used)
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
 
                 Toggle(
                     L10n.t("Show % sign", "Показывать знак %", lang: lang),
