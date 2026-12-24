@@ -258,41 +258,41 @@ private struct DropdownProviderRowView: View {
 
             switch item.content {
             case let .dual(session, weekly):
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     valueWithUnit(
                         value: session.formattedValue(showPercentSign: true),
                         unit: shortUnit(for: session.periodLabel ?? "5h")
                     )
-                    .frame(width: 56, alignment: .trailing)
+                    .frame(width: 54, alignment: .trailing)
 
                     valueWithUnit(
                         value: weekly.formattedValue(showPercentSign: true),
                         unit: shortUnit(for: weekly.periodLabel ?? "Weekly")
                     )
-                    .frame(width: 56, alignment: .trailing)
+                    .frame(width: 54, alignment: .trailing)
                 }
                 .fixedSize(horizontal: true, vertical: false)
 
             case let .single(metric):
                 let unit = metric.periodLabel.map(shortUnit(for:))
                 if unit == "5h" {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 8) {
                         valueWithUnit(
                             value: metric.formattedValue(showPercentSign: true),
                             unit: unit
                         )
-                        .frame(width: 56, alignment: .trailing)
-                        Spacer().frame(width: 56)
+                        .frame(width: 54, alignment: .trailing)
+                        Spacer().frame(width: 54)
                     }
                     .fixedSize(horizontal: true, vertical: false)
                 } else if unit == "7d" {
-                    HStack(spacing: 12) {
-                        Spacer().frame(width: 56)
+                    HStack(spacing: 8) {
+                        Spacer().frame(width: 54)
                         valueWithUnit(
                             value: metric.formattedValue(showPercentSign: true),
                             unit: unit
                         )
-                        .frame(width: 56, alignment: .trailing)
+                        .frame(width: 54, alignment: .trailing)
                     }
                     .fixedSize(horizontal: true, vertical: false)
                 } else {
