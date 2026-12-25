@@ -1,4 +1,6 @@
-# Inferro (*Infer digitum tuum huc*)
+# Inferro
+
+### Нативный монитор лимитов AI-сервисов в строке меню macOS
 
 [English](README.md) | **Русский**
 
