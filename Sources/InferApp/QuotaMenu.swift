@@ -301,7 +301,8 @@ private final class DropdownProvidersCardNSView: NSView {
                 let gap: CGFloat = 5
                 let totalW = warnSize + gap + textSize.width
                 let startX = trailingEdge - totalW
-                if let warning = ProviderIconDrawing.warningTriangleImage(size: warnSize) {
+                let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                if let warning = ProviderIconDrawing.warningTriangleImage(size: warnSize, isDark: isDark) {
                     let aspect = warning.size.height > 0 ? (warning.size.width / warning.size.height) : 1.0
                     let drawW = min(warnSize, warnSize * aspect)
                     let drawH = aspect > 1.0 ? (warnSize / aspect) : warnSize

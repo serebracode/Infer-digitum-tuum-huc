@@ -33,9 +33,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         render(engine.readings)
         scheduleRefreshTimer()
         refreshAction()
-        if UpdateChecker.shouldRunAutomaticCheck(lastCheckedAt: settings.lastUpdateCheckAt) {
+        if UpdateChecker.shouldRunAutomaticCheck(
+            enabled: settings.automaticUpdatesEnabled,
+            lastCheckedAt: settings.lastUpdateCheckAt
+        ) {
             Task { [weak self] in
-                await self?.checkForUpdates()
+                await self?.checkForUpdates(isAutomatic: true)
             }
         }
     }
@@ -64,6 +67,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             evaluateAlerts(rows)
             refreshTask = nil
             render(engine.readings, isRefreshing: false)
+            if UpdateChecker.shouldRunAutomaticCheck(
+                enabled: settings.automaticUpdatesEnabled,
+                lastCheckedAt: settings.lastUpdateCheckAt
+            ) {
+                Task { [weak self] in
+                    await self?.checkForUpdates(isAutomatic: true)
+                }
+            }
             if dirty {
                 dirty = false
                 refreshAction()
@@ -102,7 +113,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             updateResult: latestUpdateResult,
             isCheckingUpdates: isCheckingUpdates,
             onCheckForUpdates: { [weak self] in
-                await self?.checkForUpdates()
+                await self?.checkForUpdates(isAutomatic: false)
+            },
+            onDownloadUpdate: { [weak self] in
+                await self?.downloadAndVerifyLatestUpdate()
             }
         ) { [weak self] needsRefresh in
             guard let self else { return }
@@ -191,7 +205,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notifications.post(alerts, language: settings.language)
     }
 
-    private func checkForUpdates() async {
+    private func checkForUpdates(isAutomatic: Bool) async {
         guard !isCheckingUpdates else { return }
         isCheckingUpdates = true
         connections.updateUpdateStatus(result: latestUpdateResult, isChecking: true)
@@ -203,9 +217,43 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             settings.lastUpdateCheckAt = Date()
         }
+        if isAutomatic,
+           case let .updateAvailable(_, latestVersion, _, _, _, _) = result,
+           settings.lastNotifiedUpdateVersion != latestVersion {
+            settings.lastNotifiedUpdateVersion = latestVersion
+            notifications.postUpdateAvailable(version: latestVersion, language: settings.language)
+        }
         latestUpdateResult = result
         isCheckingUpdates = false
         connections.updateUpdateStatus(result: result, isChecking: false)
+    }
+
+    private func downloadAndVerifyLatestUpdate() async -> Result<VerifiedUpdateArtifact, UpdateDownloadError>? {
+        guard case let .updateAvailable(_, latestVersion, releaseURL, downloadURL, assetSHA256, _) = latestUpdateResult else {
+            return nil
+        }
+        guard let downloadURL, let assetSHA256 else {
+            if UpdateChecker.isTrustedReleaseURL(releaseURL) {
+                NSWorkspace.shared.open(releaseURL)
+            }
+            return nil
+        }
+        let downloadsDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        do {
+            let artifact = try await UpdateChecker.downloadAndVerifyDMG(
+                from: downloadURL,
+                version: latestVersion,
+                expectedSHA256: assetSHA256,
+                destinationDirectory: downloadsDir
+            )
+            NSWorkspace.shared.open(artifact.fileURL)
+            return .success(artifact)
+        } catch let error as UpdateDownloadError {
+            return .failure(error)
+        } catch {
+            return .failure(.ioFailure(error.localizedDescription))
+        }
     }
 
     private func refreshNotificationPermissionStatus() {

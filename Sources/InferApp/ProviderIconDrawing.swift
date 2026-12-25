@@ -6,7 +6,12 @@ import CoreGraphics
 /// Expects a flipped (top-left origin) coordinate space.
 @MainActor
 enum ProviderIconDrawing {
-    private static var warningImageCache: [CGFloat: NSImage] = [:]
+    private struct WarningCacheKey: Hashable {
+        let size: CGFloat
+        let isDark: Bool
+    }
+
+    private static var warningImageCache: [WarningCacheKey: NSImage] = [:]
 
     static func draw(
         providerID: String,
@@ -220,20 +225,59 @@ enum ProviderIconDrawing {
         }
     }
 
-    static func warningTriangleImage(size: CGFloat = 13) -> NSImage? {
-        if let cached = warningImageCache[size] {
+    static func warningTriangleImage(size: CGFloat = 13, isDark: Bool = false) -> NSImage? {
+        let key = WarningCacheKey(size: size, isDark: isDark)
+        if let cached = warningImageCache[key] {
             return cached
         }
-        guard let base = NSImage(
+        guard let fillBase = NSImage(
             systemSymbolName: "exclamationmark.triangle.fill",
             accessibilityDescription: "Ошибка или нет связи"
         ) else {
             return nil
         }
-        let config = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [.black, .systemYellow]))
-        let configured = base.withSymbolConfiguration(config) ?? base
-        warningImageCache[size] = configured
-        return configured
+
+        let fillColor = isDark
+            ? NSColor(srgbRed: 1.0, green: 0.71, blue: 0.11, alpha: 1.0)
+            : NSColor(srgbRed: 0.90, green: 0.52, blue: 0.0, alpha: 1.0)
+        let outlineColor = isDark
+            ? NSColor(srgbRed: 0.30, green: 0.16, blue: 0.0, alpha: 0.45)
+            : NSColor(srgbRed: 0.55, green: 0.28, blue: 0.0, alpha: 0.85)
+
+        let fillConfig = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [.black, fillColor]))
+        let configuredFill = fillBase.withSymbolConfiguration(fillConfig) ?? fillBase
+
+        let outlineImage: NSImage? = NSImage(
+            systemSymbolName: "exclamationmark.triangle",
+            accessibilityDescription: nil
+        )?.withSymbolConfiguration(
+            NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
+                .applying(NSImage.SymbolConfiguration(paletteColors: [outlineColor]))
+        )
+
+        let canvasSize = configuredFill.size
+        guard canvasSize.width > 0, canvasSize.height > 0 else {
+            warningImageCache[key] = configuredFill
+            return configuredFill
+        }
+
+        let composed = NSImage(size: canvasSize, flipped: false) { bounds in
+            configuredFill.draw(
+                in: bounds,
+                from: .zero,
+                operation: .sourceOver,
+                fraction: 1.0
+            )
+            outlineImage?.draw(
+                in: bounds,
+                from: .zero,
+                operation: .sourceOver,
+                fraction: 1.0
+            )
+            return true
+        }
+        warningImageCache[key] = composed
+        return composed
     }
 }

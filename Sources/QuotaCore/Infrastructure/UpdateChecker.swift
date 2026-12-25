@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public enum UpdateCheckResult: Equatable, Sendable {
@@ -7,12 +8,33 @@ public enum UpdateCheckResult: Equatable, Sendable {
         latestVersion: String,
         releaseURL: URL,
         downloadURL: URL?,
+        assetSHA256: String? = nil,
         checkedAt: Date
     )
     case failed(message: String)
 }
 
-/// Lightweight read-only GitHub Releases update checker (no Sparkle, stateless ephemeral session).
+public enum UpdateDownloadError: Error, Equatable, Sendable {
+    case untrustedURL
+    case httpStatus(Int)
+    case missingDigest
+    case checksumMismatch(expected: String, actual: String)
+    case imageVerificationFailed(String)
+    case ioFailure(String)
+}
+
+public struct VerifiedUpdateArtifact: Equatable, Sendable {
+    public let fileURL: URL
+    public let sha256: String
+
+    public init(fileURL: URL, sha256: String) {
+        self.fileURL = fileURL
+        self.sha256 = sha256
+    }
+}
+
+/// Lightweight read-only GitHub Releases update checker & integrity-verifying DMG downloader
+/// (no Sparkle, stateless ephemeral session, never weakens Gatekeeper or silently overwrites `.app`).
 public struct UpdateChecker: Sendable {
     public static let defaultLatestReleaseAPI = URL(
         string: "https://api.github.com/repos/serebracode/Infer-digitum-tuum-huc/releases/latest"
@@ -20,8 +42,8 @@ public struct UpdateChecker: Sendable {
     public static let defaultReleasesPage = URL(
         string: "https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest"
     )!
-    /// Automatic background check cadence: once every 6 months (180 days).
-    public static let automaticCheckInterval: TimeInterval = 180 * 86_400
+    /// Automatic background check cadence when enabled: once every 24 hours.
+    public static let automaticCheckInterval: TimeInterval = 24 * 3_600
 
     private let endpoint: URL
     private let fetchData: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
@@ -53,9 +75,11 @@ public struct UpdateChecker: Sendable {
     }
 
     public static func shouldRunAutomaticCheck(
+        enabled: Bool = true,
         lastCheckedAt: Date?,
         now: Date = Date()
     ) -> Bool {
+        guard enabled else { return false }
         guard let lastCheckedAt else { return true }
         return now.timeIntervalSince(lastCheckedAt) >= automaticCheckInterval
     }
@@ -96,20 +120,23 @@ public struct UpdateChecker: Sendable {
 
         let latestVersion = normalizedVersionString(rawTag)
         let currentNormalized = normalizedVersionString(currentVersion)
-        let releaseURL = (root["html_url"] as? String).flatMap(URL.init(string:))
+        let parsedReleaseURL = (root["html_url"] as? String).flatMap(URL.init(string:))
+        let releaseURL = (parsedReleaseURL.flatMap { isTrustedReleaseURL($0) ? $0 : nil })
             ?? defaultReleasesPage
 
-        let downloadURL: URL? = {
+        let dmgAsset: (url: URL, sha256: String?)? = {
             guard let assets = root["assets"] as? [[String: Any]] else { return nil }
             for asset in assets {
                 guard let name = asset["name"] as? String,
                       name.lowercased().hasSuffix(".dmg"),
                       let urlString = asset["browser_download_url"] as? String,
-                      let url = URL(string: urlString)
+                      let url = URL(string: urlString),
+                      isTrustedReleaseURL(url)
                 else {
                     continue
                 }
-                return url
+                let digest = (asset["digest"] as? String).flatMap(normalizedSHA256Digest)
+                return (url, digest)
             }
             return nil
         }()
@@ -119,7 +146,8 @@ public struct UpdateChecker: Sendable {
                 currentVersion: currentNormalized,
                 latestVersion: latestVersion,
                 releaseURL: releaseURL,
-                downloadURL: downloadURL,
+                downloadURL: dmgAsset?.url,
+                assetSHA256: dmgAsset?.sha256,
                 checkedAt: now
             )
         }
@@ -128,6 +156,151 @@ public struct UpdateChecker: Sendable {
             latestVersion: latestVersion,
             checkedAt: now
         )
+    }
+
+    public static func isTrustedReleaseURL(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased()
+        else {
+            return false
+        }
+        return host == "github.com"
+            || host.hasSuffix(".github.com")
+            || host.hasSuffix(".githubusercontent.com")
+    }
+
+    public static func normalizedSHA256Digest(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let hex: String
+        if trimmed.hasPrefix("sha256:") {
+            hex = String(trimmed.dropFirst("sha256:".count))
+        } else {
+            hex = trimmed
+        }
+        guard hex.count == 64, hex.allSatisfy({ $0.isHexDigit }) else {
+            return nil
+        }
+        return hex
+    }
+
+    public static func sha256Hex(forFileAt url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while true {
+            let chunk = try handle.read(upToCount: 65_536) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Downloads the release DMG from a trusted GitHub HTTPS URL, verifies its SHA-256 digest
+    /// (required — refuses unverified binaries) and runs `hdiutil verify` before moving it to
+    /// `destinationDirectory`. Never strips quarantine or silently overwrites the running app.
+    public static func downloadAndVerifyDMG(
+        from url: URL,
+        version: String,
+        expectedSHA256: String?,
+        destinationDirectory: URL,
+        verifyDiskImage: @Sendable (URL) async throws -> Void = UpdateChecker.verifyDMGWithHdiutil
+    ) async throws -> VerifiedUpdateArtifact {
+        guard isTrustedReleaseURL(url) else {
+            throw UpdateDownloadError.untrustedURL
+        }
+        guard let normalizedExpected = expectedSHA256.flatMap(normalizedSHA256Digest) else {
+            throw UpdateDownloadError.missingDigest
+        }
+
+        let config = URLSessionConfiguration.ephemeral
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 300
+        let session = URLSession(configuration: config)
+        defer { session.finishTasksAndInvalidate() }
+
+        var request = URLRequest(url: url)
+        request.setValue("Inferro/\(normalizedVersionString(version))", forHTTPHeaderField: "User-Agent")
+
+        let (tempURL, response) = try await session.download(for: request)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        guard let http = response as? HTTPURLResponse else {
+            throw UpdateDownloadError.ioFailure("Invalid HTTP response")
+        }
+        guard (200...299).contains(http.statusCode) else {
+            throw UpdateDownloadError.httpStatus(http.statusCode)
+        }
+        if let finalURL = http.url, !isTrustedReleaseURL(finalURL) {
+            throw UpdateDownloadError.untrustedURL
+        }
+
+        let actualSHA256: String
+        do {
+            actualSHA256 = try sha256Hex(forFileAt: tempURL)
+        } catch {
+            throw UpdateDownloadError.ioFailure(error.localizedDescription)
+        }
+
+        guard actualSHA256 == normalizedExpected else {
+            throw UpdateDownloadError.checksumMismatch(
+                expected: normalizedExpected,
+                actual: actualSHA256
+            )
+        }
+
+        try await verifyDiskImage(tempURL)
+
+        let sanitizedVersion = normalizedVersionString(version)
+            .filter { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }
+        let fileName = sanitizedVersion.isEmpty ? "Inferro.dmg" : "Inferro-\(sanitizedVersion).dmg"
+        let destinationURL = destinationDirectory.appendingPathComponent(fileName)
+
+        do {
+            try FileManager.default.createDirectory(
+                at: destinationDirectory,
+                withIntermediateDirectories: true
+            )
+            if FileManager.default.fileExists(atPath: destinationURL.path) {
+                try FileManager.default.removeItem(at: destinationURL)
+            }
+            try FileManager.default.moveItem(at: tempURL, to: destinationURL)
+        } catch {
+            throw UpdateDownloadError.ioFailure(error.localizedDescription)
+        }
+
+        return VerifiedUpdateArtifact(fileURL: destinationURL, sha256: actualSHA256)
+    }
+
+    public static func verifyDMGWithHdiutil(_ fileURL: URL) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .utility).async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+                process.arguments = ["verify", "-quiet", fileURL.path]
+                let stderr = Pipe()
+                process.standardError = stderr
+                process.standardOutput = Pipe()
+                do {
+                    try process.run()
+                    process.waitUntilExit()
+                    if process.terminationStatus == 0 {
+                        continuation.resume()
+                    } else {
+                        let data = stderr.fileHandleForReading.readDataToEndOfFile()
+                        let message = String(data: data, encoding: .utf8)?
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                            ?? "hdiutil exit \(process.terminationStatus)"
+                        continuation.resume(throwing: UpdateDownloadError.imageVerificationFailed(message))
+                    }
+                } catch {
+                    let message = error.localizedDescription
+                    continuation.resume(throwing: UpdateDownloadError.imageVerificationFailed(message))
+                }
+            }
+        }
     }
 
     public static func normalizedVersionString(_ raw: String) -> String {
@@ -143,10 +316,10 @@ public struct UpdateChecker: Sendable {
         let rhs = numericComponents(current)
         let count = max(lhs.count, rhs.count)
         for index in 0..<count {
-            let l = index < lhs.count ? lhs[index] : 0
-            let r = index < rhs.count ? rhs[index] : 0
-            if l != r {
-                return l > r
+            let leftPart = index < lhs.count ? lhs[index] : 0
+            let rightPart = index < rhs.count ? rhs[index] : 0
+            if leftPart != rightPart {
+                return leftPart > rightPart
             }
         }
         return false

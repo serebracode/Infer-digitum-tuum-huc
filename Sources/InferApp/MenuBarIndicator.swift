@@ -395,8 +395,10 @@ private final class MenuBarStripNSView: NSView {
                 valueText.draw(at: NSPoint(x: metricX, y: valueY), withAttributes: singleAttrs)
 
             case .warning:
+                let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
                 if let warning = ProviderIconDrawing.warningTriangleImage(
-                    size: CGFloat(MenuBarStripLayout.warningIconSize)
+                    size: CGFloat(MenuBarStripLayout.warningIconSize),
+                    isDark: isDark
                 ) {
                     let s = CGFloat(MenuBarStripLayout.warningIconSize)
                     let aspect = warning.size.height > 0 ? (warning.size.width / warning.size.height) : 1.0

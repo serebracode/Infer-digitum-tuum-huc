@@ -11,7 +11,8 @@ final class UpdateCheckerTests: XCTestCase {
         XCTAssertFalse(UpdateChecker.isNewer("0.0.9", than: "0.1.0"))
     }
 
-    func testParsesGitHubLatestReleaseWithDMGAsset() {
+    func testParsesGitHubLatestReleaseWithDMGAssetAndSHA256Digest() {
+        let digest = "86c57f6529f3cc7508877b2203c3df4efdfada27449ecab16150b279337cea8a"
         let payload = """
         {
           "tag_name": "v0.2.0",
@@ -19,6 +20,7 @@ final class UpdateCheckerTests: XCTestCase {
           "assets": [
             {
               "name": "Inferro.dmg",
+              "digest": "sha256:\(digest)",
               "browser_download_url": "https://github.com/serebracode/Infer-digitum-tuum-huc/releases/download/v0.2.0/Inferro.dmg"
             }
           ]
@@ -37,6 +39,7 @@ final class UpdateCheckerTests: XCTestCase {
                 latestVersion: "0.2.0",
                 releaseURL: URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc/releases/tag/v0.2.0")!,
                 downloadURL: URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc/releases/download/v0.2.0/Inferro.dmg")!,
+                assetSHA256: digest,
                 checkedAt: now
             )
         )
@@ -52,20 +55,82 @@ final class UpdateCheckerTests: XCTestCase {
         )
     }
 
-    func testAutomaticCheckIntervalIsSixMonths() {
+    func testRejectsUntrustedReleaseURLsAndNormalizesDigest() {
+        XCTAssertTrue(UpdateChecker.isTrustedReleaseURL(URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc")!))
+        XCTAssertTrue(UpdateChecker.isTrustedReleaseURL(URL(string: "https://objects.githubusercontent.com/file.dmg")!))
+        XCTAssertFalse(UpdateChecker.isTrustedReleaseURL(URL(string: "http://github.com/serebracode/Infer-digitum-tuum-huc")!))
+        XCTAssertFalse(UpdateChecker.isTrustedReleaseURL(URL(string: "https://evil.example.com/Inferro.dmg")!))
+
+        let validHex = "86c57f6529f3cc7508877b2203c3df4efdfada27449ecab16150b279337cea8a"
+        XCTAssertEqual(UpdateChecker.normalizedSHA256Digest("SHA256:\(validHex.uppercased())"), validHex)
+        XCTAssertNil(UpdateChecker.normalizedSHA256Digest("sha256:short"))
+        XCTAssertNil(UpdateChecker.normalizedSHA256Digest("not-a-digest"))
+    }
+
+    func testAutomaticCheckRespectsEnabledFlagAndDailyCadence() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        XCTAssertTrue(UpdateChecker.shouldRunAutomaticCheck(lastCheckedAt: nil, now: now))
+        XCTAssertFalse(UpdateChecker.shouldRunAutomaticCheck(enabled: false, lastCheckedAt: nil, now: now))
         XCTAssertFalse(
             UpdateChecker.shouldRunAutomaticCheck(
-                lastCheckedAt: now.addingTimeInterval(-179 * 86_400),
+                enabled: false,
+                lastCheckedAt: now.addingTimeInterval(-30 * 86_400),
+                now: now
+            )
+        )
+        XCTAssertTrue(UpdateChecker.shouldRunAutomaticCheck(enabled: true, lastCheckedAt: nil, now: now))
+        XCTAssertFalse(
+            UpdateChecker.shouldRunAutomaticCheck(
+                enabled: true,
+                lastCheckedAt: now.addingTimeInterval(-23 * 3_600),
                 now: now
             )
         )
         XCTAssertTrue(
             UpdateChecker.shouldRunAutomaticCheck(
-                lastCheckedAt: now.addingTimeInterval(-180 * 86_400),
+                enabled: true,
+                lastCheckedAt: now.addingTimeInterval(-24 * 3_600),
                 now: now
             )
         )
+    }
+
+    func testSHA256HexMatchesKnownFileContent() throws {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("inferro-sha-test-\(UUID().uuidString).bin")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try Data("inferro".utf8).write(to: tempURL)
+        let digest = try UpdateChecker.sha256Hex(forFileAt: tempURL)
+        XCTAssertEqual(digest, "13f50557926c3cb6b4cef5ebf5ed2232790119dfe4ea260a673606fe723da53b")
+    }
+
+    func testDownloadRefusesUntrustedURLOrMissingDigest() async {
+        let dest = FileManager.default.temporaryDirectory
+        do {
+            _ = try await UpdateChecker.downloadAndVerifyDMG(
+                from: URL(string: "https://evil.example.com/Inferro.dmg")!,
+                version: "0.2.0",
+                expectedSHA256: "86c57f6529f3cc7508877b2203c3df4efdfada27449ecab16150b279337cea8a",
+                destinationDirectory: dest
+            )
+            XCTFail("Expected untrustedURL error")
+        } catch let error as UpdateDownloadError {
+            XCTAssertEqual(error, .untrustedURL)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await UpdateChecker.downloadAndVerifyDMG(
+                from: URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc/releases/download/v0.2.0/Inferro.dmg")!,
+                version: "0.2.0",
+                expectedSHA256: nil,
+                destinationDirectory: dest
+            )
+            XCTFail("Expected missingDigest error")
+        } catch let error as UpdateDownloadError {
+            XCTAssertEqual(error, .missingDigest)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
     }
 }

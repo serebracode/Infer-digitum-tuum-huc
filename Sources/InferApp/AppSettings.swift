@@ -40,6 +40,8 @@ final class InferSettingsStore: ObservableObject {
         static let antigravityClaudeSeeded = "antigravityClaudeSeeded.v1"
         static let autoDetectedOnly = "autoDetectedOnly.v1"
         static let lastUpdateCheckAt = "lastUpdateCheckAt.v1"
+        static let automaticUpdatesEnabled = "automaticUpdatesEnabled.v1"
+        static let lastNotifiedUpdateVersion = "lastNotifiedUpdateVersion.v1"
     }
 
     private let defaults: UserDefaults
@@ -98,6 +100,12 @@ final class InferSettingsStore: ObservableObject {
         }
     }
 
+    @Published var automaticUpdatesEnabled: Bool {
+        didSet {
+            defaults.set(automaticUpdatesEnabled, forKey: Key.automaticUpdatesEnabled)
+        }
+    }
+
     @Published private(set) var launchAtLoginEnabled: Bool = false
     @Published private(set) var launchAtLoginMessage: String?
 
@@ -108,6 +116,17 @@ final class InferSettingsStore: ObservableObject {
                 defaults.set(newValue, forKey: Key.lastUpdateCheckAt)
             } else {
                 defaults.removeObject(forKey: Key.lastUpdateCheckAt)
+            }
+        }
+    }
+
+    var lastNotifiedUpdateVersion: String? {
+        get { defaults.string(forKey: Key.lastNotifiedUpdateVersion) }
+        set {
+            if let newValue {
+                defaults.set(newValue, forKey: Key.lastNotifiedUpdateVersion)
+            } else {
+                defaults.removeObject(forKey: Key.lastNotifiedUpdateVersion)
             }
         }
     }
@@ -216,6 +235,7 @@ final class InferSettingsStore: ObservableObject {
             forKey: Key.alertSettings,
             from: defaults
         ) ?? .default
+        self.automaticUpdatesEnabled = defaults.object(forKey: Key.automaticUpdatesEnabled) as? Bool ?? true
 
         refreshLaunchAtLoginStatus()
     }

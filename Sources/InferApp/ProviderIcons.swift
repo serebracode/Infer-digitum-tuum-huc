@@ -129,15 +129,34 @@ private struct InferFallbackMark: View {
     }
 }
 
-/// Yellow warning triangle used whenever a provider has an error, auth issue, or stale/offline state.
+/// Amber-orange warning triangle with a contrasting outline for both Light and Dark appearances.
 struct ProviderWarningIcon: View {
+    @Environment(\.colorScheme) private var colorScheme
     var size: CGFloat = 13
 
+    private var fillColor: Color {
+        colorScheme == .dark
+            ? Color(red: 1.0, green: 0.71, blue: 0.11)
+            : Color(red: 0.90, green: 0.52, blue: 0.0)
+    }
+
+    private var outlineColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0.30, green: 0.16, blue: 0.0).opacity(0.45)
+            : Color(red: 0.55, green: 0.28, blue: 0.0).opacity(0.85)
+    }
+
     var body: some View {
-        Image(systemName: "exclamationmark.triangle.fill")
-            .font(.system(size: size, weight: .semibold))
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(Color.black, Color(nsColor: .systemYellow))
-            .accessibilityLabel("Ошибка или нет связи")
+        ZStack {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: size, weight: .semibold))
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(Color.black, fillColor)
+
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: size, weight: .medium))
+                .foregroundStyle(outlineColor)
+        }
+        .accessibilityLabel("Ошибка или нет связи")
     }
 }

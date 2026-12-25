@@ -147,6 +147,29 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    func postUpdateAvailable(version: String, language: AppLanguage) {
+        guard let center else { return }
+        let content = UNMutableNotificationContent()
+        content.title = L10n.t(
+            "Inferro \(version) is available",
+            "Доступна версия Inferro \(version)",
+            lang: language
+        )
+        content.body = L10n.t(
+            "Open Settings → About to download and verify the update.",
+            "Откройте Настройки → О программе, чтобы скачать и проверить обновление.",
+            lang: language
+        )
+        content.sound = .default
+
+        let request = UNNotificationRequest(
+            identifier: "inferro.update.\(version)",
+            content: content,
+            trigger: nil
+        )
+        center.add(request)
+    }
+
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
