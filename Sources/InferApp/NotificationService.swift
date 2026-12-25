@@ -156,8 +156,8 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             lang: language
         )
         content.body = L10n.t(
-            "Open Settings → About to download and verify the update.",
-            "Откройте Настройки → О программе, чтобы скачать и проверить обновление.",
+            "Open the menu bar dropdown to download and verify the update.",
+            "Откройте меню в строке меню, чтобы скачать и проверить обновление.",
             lang: language
         )
         content.sound = .default

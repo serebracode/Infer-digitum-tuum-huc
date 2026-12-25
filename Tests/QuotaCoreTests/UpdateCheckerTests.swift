@@ -133,4 +133,62 @@ final class UpdateCheckerTests: XCTestCase {
             XCTFail("Unexpected error: \(error)")
         }
     }
+
+    func testUpdateMenuItemStateReflectsAvailabilityDownloadingAndLocalization() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+        // No update available -> menu item hidden.
+        XCTAssertNil(UpdateMenuItemState.from(result: nil, isDownloading: false))
+        XCTAssertNil(
+            UpdateMenuItemState.from(
+                result: .upToDate(currentVersion: "1.0", latestVersion: "1.0", checkedAt: now),
+                isDownloading: false
+            )
+        )
+        XCTAssertNil(
+            UpdateMenuItemState.from(
+                result: .failed(message: "offline"),
+                isDownloading: false
+            )
+        )
+
+        // Update available -> menu item visible with actual version in EN and RU.
+        let available = UpdateCheckResult.updateAvailable(
+            currentVersion: "1.0",
+            latestVersion: "1.1",
+            releaseURL: URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc/releases/tag/v1.1")!,
+            downloadURL: URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc/releases/download/v1.1/Inferro.dmg")!,
+            assetSHA256: "86c57f6529f3cc7508877b2203c3df4efdfada27449ecab16150b279337cea8a",
+            checkedAt: now
+        )
+        let ready = UpdateMenuItemState.from(result: available, isDownloading: false)
+        XCTAssertEqual(ready, UpdateMenuItemState(version: "1.1", isDownloading: false))
+        XCTAssertEqual(ready?.title(isRussian: false), "Update available: v1.1")
+        XCTAssertEqual(ready?.title(isRussian: true), "Доступно обновление: v1.1")
+
+        let downloading = UpdateMenuItemState.from(result: available, isDownloading: true)
+        XCTAssertEqual(downloading?.isDownloading, true)
+        XCTAssertEqual(downloading?.title(isRussian: false), "Downloading update: v1.1…")
+        XCTAssertEqual(downloading?.title(isRussian: true), "Загрузка обновления: v1.1…")
+    }
+
+    func testUpdateDownloadErrorsProvideLocalizedMessagesInENAndRU() {
+        let errors: [UpdateDownloadError] = [
+            .untrustedURL,
+            .missingDigest,
+            .checksumMismatch(expected: "aaa", actual: "bbb"),
+            .imageVerificationFailed("corrupt"),
+            .httpStatus(404),
+            .ioFailure("disk full")
+        ]
+        for error in errors {
+            let en = error.localizedDescription(isRussian: false)
+            let ru = error.localizedDescription(isRussian: true)
+            XCTAssertFalse(en.isEmpty)
+            XCTAssertFalse(ru.isEmpty)
+            XCTAssertNotEqual(en, ru)
+        }
+        XCTAssertTrue(UpdateDownloadError.httpStatus(503).localizedDescription(isRussian: false).contains("503"))
+        XCTAssertTrue(UpdateDownloadError.httpStatus(503).localizedDescription(isRussian: true).contains("503"))
+    }
 }

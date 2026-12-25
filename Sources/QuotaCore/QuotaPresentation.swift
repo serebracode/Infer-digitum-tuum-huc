@@ -407,3 +407,65 @@ public enum QuotaPresentation {
         )
     }
 }
+
+public struct UpdateMenuItemState: Equatable, Sendable {
+    public let version: String
+    public let isDownloading: Bool
+
+    public init(version: String, isDownloading: Bool) {
+        self.version = UpdateChecker.normalizedVersionString(version)
+        self.isDownloading = isDownloading
+    }
+
+    public static func from(
+        result: UpdateCheckResult?,
+        isDownloading: Bool
+    ) -> UpdateMenuItemState? {
+        guard case let .updateAvailable(_, latestVersion, _, _, _, _) = result else {
+            return nil
+        }
+        return UpdateMenuItemState(version: latestVersion, isDownloading: isDownloading)
+    }
+
+    public func title(isRussian: Bool) -> String {
+        if isDownloading {
+            return isRussian
+                ? "Загрузка обновления: v\(version)…"
+                : "Downloading update: v\(version)…"
+        }
+        return isRussian
+            ? "Доступно обновление: v\(version)"
+            : "Update available: v\(version)"
+    }
+}
+
+public extension UpdateDownloadError {
+    func localizedDescription(isRussian: Bool) -> String {
+        switch self {
+        case .untrustedURL:
+            return isRussian
+                ? "Заблокировано: недоверенный адрес загрузки."
+                : "Blocked: untrusted download URL."
+        case .missingDigest:
+            return isRussian
+                ? "В метаданных релиза нет контрольной суммы SHA-256."
+                : "Missing SHA-256 digest in release metadata."
+        case .checksumMismatch:
+            return isRussian
+                ? "Контрольная сумма SHA-256 не совпала — скачанный файл удалён."
+                : "SHA-256 checksum mismatch — downloaded file was discarded."
+        case .imageVerificationFailed:
+            return isRussian
+                ? "Проверка целостности DMG не пройдена."
+                : "Disk image verification failed."
+        case let .httpStatus(code):
+            return isRussian
+                ? "Ошибка загрузки (HTTP \(code))."
+                : "Download failed (HTTP \(code))."
+        case .ioFailure:
+            return isRussian
+                ? "Не удалось сохранить или проверить обновление."
+                : "Could not save or verify the update."
+        }
+    }
+}

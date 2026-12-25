@@ -55,10 +55,6 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
         notificationsDenied: Bool,
         providerSetupActions: ProviderSetupActions,
         onTestNotification: @escaping () async -> NotificationTestResult,
-        updateResult: UpdateCheckResult?,
-        isCheckingUpdates: Bool,
-        onCheckForUpdates: @escaping () async -> Void,
-        onDownloadUpdate: @escaping () async -> Result<VerifiedUpdateArtifact, UpdateDownloadError>?,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
         let vm = viewModel ?? {
@@ -74,10 +70,6 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
             notificationsDenied: notificationsDenied,
             providerSetupActions: providerSetupActions,
             onTestNotification: onTestNotification,
-            updateResult: updateResult,
-            isCheckingUpdates: isCheckingUpdates,
-            onCheckForUpdates: onCheckForUpdates,
-            onDownloadUpdate: onDownloadUpdate,
             onSettingsChanged: { [weak self] needsRefresh in
                 self?.syncWindowChrome()
                 onSettingsChanged(needsRefresh)
@@ -122,12 +114,6 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
         viewModel.settings = settings
         viewModel.notificationsDenied = notificationsDenied
         syncWindowChrome()
-    }
-
-    func updateUpdateStatus(result: UpdateCheckResult?, isChecking: Bool) {
-        guard let viewModel else { return }
-        viewModel.updateResult = result
-        viewModel.isCheckingUpdates = isChecking
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -206,15 +192,8 @@ private final class SettingsViewModel: ObservableObject {
     @Published var notificationsDenied: Bool = false
     @Published var testNotificationResult: NotificationTestResult?
     @Published var isTestingNotification: Bool = false
-    @Published var updateResult: UpdateCheckResult?
-    @Published var isCheckingUpdates: Bool = false
-    @Published var isDownloadingUpdate: Bool = false
-    @Published var updateDownloadStatus: String?
-    @Published var updateDownloadIsError: Bool = false
     var providerSetupActions: ProviderSetupActions?
     var onTestNotification: (() async -> NotificationTestResult)?
-    var onCheckForUpdates: (() async -> Void)?
-    var onDownloadUpdate: (() async -> Result<VerifiedUpdateArtifact, UpdateDownloadError>?)?
     var onSettingsChanged: ((_ needsRefresh: Bool) -> Void)?
 
     func update(
@@ -223,10 +202,6 @@ private final class SettingsViewModel: ObservableObject {
         notificationsDenied: Bool,
         providerSetupActions: ProviderSetupActions,
         onTestNotification: @escaping () async -> NotificationTestResult,
-        updateResult: UpdateCheckResult?,
-        isCheckingUpdates: Bool,
-        onCheckForUpdates: @escaping () async -> Void,
-        onDownloadUpdate: @escaping () async -> Result<VerifiedUpdateArtifact, UpdateDownloadError>?,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
         self.readings = rows
@@ -234,10 +209,6 @@ private final class SettingsViewModel: ObservableObject {
         self.notificationsDenied = notificationsDenied
         self.providerSetupActions = providerSetupActions
         self.onTestNotification = onTestNotification
-        self.updateResult = updateResult
-        self.isCheckingUpdates = isCheckingUpdates
-        self.onCheckForUpdates = onCheckForUpdates
-        self.onDownloadUpdate = onDownloadUpdate
         self.onSettingsChanged = onSettingsChanged
     }
 }
@@ -287,95 +258,12 @@ private struct SettingsRootView: View {
                         }
                     )
                 case .about:
-                    AboutSettingsTab(
-                        settings: settings,
-                        updateResult: model.updateResult,
-                        isCheckingUpdates: model.isCheckingUpdates,
-                        isDownloadingUpdate: model.isDownloadingUpdate,
-                        updateDownloadStatus: model.updateDownloadStatus,
-                        updateDownloadIsError: model.updateDownloadIsError,
-                        onCheckForUpdates: {
-                            model.updateDownloadStatus = nil
-                            model.updateDownloadIsError = false
-                            Task {
-                                await model.onCheckForUpdates?()
-                            }
-                        },
-                        onDownloadUpdate: {
-                            guard !model.isDownloadingUpdate else { return }
-                            model.isDownloadingUpdate = true
-                            model.updateDownloadStatus = nil
-                            model.updateDownloadIsError = false
-                            let lang = settings.language
-                            Task {
-                                let outcome = await model.onDownloadUpdate?()
-                                model.isDownloadingUpdate = false
-                                switch outcome {
-                                case let .success(artifact):
-                                    model.updateDownloadIsError = false
-                                    model.updateDownloadStatus = L10n.t(
-                                        "Verified (SHA-256 & DMG) and opened: \(artifact.fileURL.lastPathComponent)",
-                                        "Проверено (SHA-256 и DMG) и открыто: \(artifact.fileURL.lastPathComponent)",
-                                        lang: lang
-                                    )
-                                case let .failure(error):
-                                    model.updateDownloadIsError = true
-                                    model.updateDownloadStatus = Self.downloadErrorMessage(error, lang: lang)
-                                case nil:
-                                    break
-                                }
-                            }
-                        },
-                        onChanged: { needsRefresh in
-                            model.onSettingsChanged?(needsRefresh)
-                        }
-                    )
+                    AboutSettingsTab()
                 }
             }
             .frame(minWidth: 480, idealWidth: 500, minHeight: 580, idealHeight: 590)
         } else {
             EmptyView()
-        }
-    }
-
-    private static func downloadErrorMessage(_ error: UpdateDownloadError, lang: AppLanguage) -> String {
-        switch error {
-        case .untrustedURL:
-            return L10n.t(
-                "Blocked: untrusted download URL.",
-                "Заблокировано: недоверенный адрес загрузки.",
-                lang: lang
-            )
-        case .missingDigest:
-            return L10n.t(
-                "Missing SHA-256 digest in release metadata.",
-                "В метаданных релиза нет контрольной суммы SHA-256.",
-                lang: lang
-            )
-        case .checksumMismatch:
-            return L10n.t(
-                "Checksum mismatch — downloaded file was discarded.",
-                "Контрольная сумма не совпала — скачанный файл удалён.",
-                lang: lang
-            )
-        case .imageVerificationFailed:
-            return L10n.t(
-                "Disk image verification failed.",
-                "Проверка целостности DMG не пройдена.",
-                lang: lang
-            )
-        case let .httpStatus(code):
-            return L10n.t(
-                "Download failed (HTTP \(code)).",
-                "Ошибка загрузки (HTTP \(code)).",
-                lang: lang
-            )
-        case .ioFailure:
-            return L10n.t(
-                "Could not save or verify the update.",
-                "Не удалось сохранить или проверить обновление.",
-                lang: lang
-            )
         }
     }
 }
@@ -1260,23 +1148,12 @@ private struct AboutSettingsTab: View {
     )!
 
     @Environment(\.colorScheme) private var colorScheme
-    @ObservedObject var settings: InferSettingsStore
-    let updateResult: UpdateCheckResult?
-    let isCheckingUpdates: Bool
-    let isDownloadingUpdate: Bool
-    let updateDownloadStatus: String?
-    let updateDownloadIsError: Bool
-    let onCheckForUpdates: () -> Void
-    let onDownloadUpdate: () -> Void
-    let onChanged: (_ needsRefresh: Bool) -> Void
 
     @State private var paintingImage: NSImage?
     @State private var githubIcon: NSImage?
     @State private var starCount: Int?
     @State private var isCaptionHovered = false
     @State private var isStarButtonHovered = false
-
-    private var language: AppLanguage { settings.language }
 
     private var versionTitle: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -1344,39 +1221,6 @@ private struct AboutSettingsTab: View {
             }
             .padding(.top, 36)
             .padding(.bottom, 12)
-
-            if case let .updateAvailable(_, latest, _, downloadURL, assetSHA256, _) = updateResult {
-                HStack(spacing: 8) {
-                    Text(L10n.t(
-                        "Version \(latest) is available",
-                        "Доступна версия \(latest)",
-                        lang: language
-                    ))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-
-                    Button(
-                        (downloadURL != nil && assetSHA256 != nil)
-                            ? L10n.t("Download & Verify", "Скачать и проверить", lang: language)
-                            : L10n.t("Open Release", "Открыть релиз", lang: language)
-                    ) {
-                        onDownloadUpdate()
-                    }
-                    .buttonStyle(.link)
-                    .font(.system(size: 12))
-                    .disabled(isDownloadingUpdate)
-                }
-                .padding(.top, 12)
-            }
-
-            if let updateDownloadStatus {
-                Text(updateDownloadStatus)
-                    .font(.system(size: 11))
-                    .foregroundStyle(updateDownloadIsError ? Color.red : Color.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 380)
-                    .padding(.top, 6)
-            }
 
             Spacer(minLength: 16)
         }

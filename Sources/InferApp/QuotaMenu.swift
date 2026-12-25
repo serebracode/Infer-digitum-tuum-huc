@@ -13,6 +13,7 @@ final class QuotaMenu {
     private var latestItems: [ProviderDisplayItem] = []
     private var latestUpdated: Date?
     private var latestLanguage: AppLanguage = .en
+    private var latestUpdateItem: UpdateMenuItemState?
     private weak var latestTarget: AppController?
     private var isOpen = false
 
@@ -20,11 +21,13 @@ final class QuotaMenu {
         items: [ProviderDisplayItem],
         lastUpdated: Date?,
         language: AppLanguage,
+        updateItem: UpdateMenuItemState? = nil,
         target: AppController
     ) {
         latestItems = items
         latestUpdated = lastUpdated
         latestLanguage = language
+        latestUpdateItem = updateItem
         latestTarget = target
 
         if isOpen {
@@ -75,6 +78,17 @@ final class QuotaMenu {
         )
         settingsItem.target = latestTarget
         menu.addItem(settingsItem)
+
+        if let updateItem = latestUpdateItem {
+            let updateMenuItem = NSMenuItem(
+                title: updateItem.title(isRussian: lang == .ru),
+                action: updateItem.isDownloading ? nil : #selector(AppController.downloadUpdateAction),
+                keyEquivalent: ""
+            )
+            updateMenuItem.target = latestTarget
+            updateMenuItem.isEnabled = !updateItem.isDownloading
+            menu.addItem(updateMenuItem)
+        }
 
         menu.addItem(.separator())
 

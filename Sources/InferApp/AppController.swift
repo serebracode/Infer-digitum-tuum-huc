@@ -20,6 +20,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var notificationsDenied = false
     private var latestUpdateResult: UpdateCheckResult?
     private var isCheckingUpdates = false
+    private var isDownloadingUpdate = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         quotaMenu.menu.delegate = self
@@ -105,14 +106,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let result = await notifications.sendTestNotification(language: settings.language)
                 refreshNotificationPermissionStatus()
                 return result
-            },
-            updateResult: latestUpdateResult,
-            isCheckingUpdates: isCheckingUpdates,
-            onCheckForUpdates: { [weak self] in
-                await self?.checkForUpdates(isAutomatic: false)
-            },
-            onDownloadUpdate: { [weak self] in
-                await self?.downloadAndVerifyLatestUpdate()
             }
         ) { [weak self] needsRefresh in
             guard let self else { return }
@@ -125,6 +118,49 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             render(engine.readings)
             if needsRefresh {
                 refreshAction()
+            }
+        }
+    }
+
+    @objc func downloadUpdateAction() {
+        guard !isDownloadingUpdate else { return }
+        guard case let .updateAvailable(_, latestVersion, releaseURL, downloadURL, assetSHA256, _) = latestUpdateResult else {
+            return
+        }
+        guard let downloadURL, let assetSHA256 else {
+            if UpdateChecker.isTrustedReleaseURL(releaseURL) {
+                NSWorkspace.shared.open(releaseURL)
+            } else {
+                presentUpdateDownloadError(.untrustedURL, releaseURL: nil)
+            }
+            return
+        }
+
+        isDownloadingUpdate = true
+        render(engine.readings)
+
+        Task { [weak self] in
+            guard let self else { return }
+            let downloadsDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            do {
+                let artifact = try await UpdateChecker.downloadAndVerifyDMG(
+                    from: downloadURL,
+                    version: latestVersion,
+                    expectedSHA256: assetSHA256,
+                    destinationDirectory: downloadsDir
+                )
+                isDownloadingUpdate = false
+                render(engine.readings)
+                NSWorkspace.shared.open(artifact.fileURL)
+            } catch let error as UpdateDownloadError {
+                isDownloadingUpdate = false
+                render(engine.readings)
+                presentUpdateDownloadError(error, releaseURL: releaseURL)
+            } catch {
+                isDownloadingUpdate = false
+                render(engine.readings)
+                presentUpdateDownloadError(.ioFailure(error.localizedDescription), releaseURL: releaseURL)
             }
         }
     }
@@ -170,10 +206,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             lastUpdated: lastUpdated,
             language: settings.language
         )
+        let updateItem = UpdateMenuItemState.from(
+            result: latestUpdateResult,
+            isDownloading: isDownloadingUpdate
+        )
         quotaMenu.update(
             items: activeItems,
             lastUpdated: lastUpdated,
             language: settings.language,
+            updateItem: updateItem,
             target: self
         )
         connections.update(
@@ -199,7 +240,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func checkForUpdates(isAutomatic: Bool) async {
         guard !isCheckingUpdates else { return }
         isCheckingUpdates = true
-        connections.updateUpdateStatus(result: latestUpdateResult, isChecking: true)
 
         let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         let result = await updateChecker.checkLatest(currentVersion: currentVersion)
@@ -216,34 +256,24 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         latestUpdateResult = result
         isCheckingUpdates = false
-        connections.updateUpdateStatus(result: result, isChecking: false)
+        render(engine.readings)
     }
 
-    private func downloadAndVerifyLatestUpdate() async -> Result<VerifiedUpdateArtifact, UpdateDownloadError>? {
-        guard case let .updateAvailable(_, latestVersion, releaseURL, downloadURL, assetSHA256, _) = latestUpdateResult else {
-            return nil
+    private func presentUpdateDownloadError(_ error: UpdateDownloadError, releaseURL: URL?) {
+        let lang = settings.language
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L10n.t("Update Download Failed", "Не удалось скачать обновление", lang: lang)
+        alert.informativeText = error.localizedDescription(isRussian: lang == .ru)
+        alert.addButton(withTitle: L10n.t("OK", "ОК", lang: lang))
+        let canOpenRelease = releaseURL.map(UpdateChecker.isTrustedReleaseURL) ?? false
+        if canOpenRelease {
+            alert.addButton(withTitle: L10n.t("Open Release", "Открыть релиз", lang: lang))
         }
-        guard let downloadURL, let assetSHA256 else {
-            if UpdateChecker.isTrustedReleaseURL(releaseURL) {
-                NSWorkspace.shared.open(releaseURL)
-            }
-            return nil
-        }
-        let downloadsDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        do {
-            let artifact = try await UpdateChecker.downloadAndVerifyDMG(
-                from: downloadURL,
-                version: latestVersion,
-                expectedSHA256: assetSHA256,
-                destinationDirectory: downloadsDir
-            )
-            NSWorkspace.shared.open(artifact.fileURL)
-            return .success(artifact)
-        } catch let error as UpdateDownloadError {
-            return .failure(error)
-        } catch {
-            return .failure(.ioFailure(error.localizedDescription))
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        if canOpenRelease, response == .alertSecondButtonReturn, let releaseURL {
+            NSWorkspace.shared.open(releaseURL)
         }
     }
 
