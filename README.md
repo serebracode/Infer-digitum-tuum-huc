@@ -31,7 +31,3 @@ Inferro was created because existing quota monitors often do more than necessary
 - **Honest error states:** genuine exhaustion renders as `0%`; network, auth, or `stale` states show a yellow warning triangle rather than `0%` or `100%`.
 - **Native 3-tab Settings (General, Providers, About) & alerts:** English / Russian UI, auto-detects installed tools (only active providers appear; add/configure others inline with optional macOS Keychain API key storage), drag-and-drop reordering, optional `%` sign in menu bar, Remaining/Used mode, 5–30 min auto-refresh, optional Launch at Login (`SMAppService`), GitHub Releases update checker, and localized per-cycle macOS notifications for low 5-hour and weekly quotas.
 - **Documentation:** [User Guide (EN)](docs/USER-GUIDE.en.md) · [Developer & Architecture Guide (EN)](docs/architecture.en.md) · [Upstream Provider Contracts](docs/upstream-provider-contracts.md).
-
----
-
-**Author and visual design:** Denis Serebryakov.
