@@ -4,7 +4,7 @@
 
 [Руководство пользователя](docs/USER-GUIDE.md) · [Архитектура и разработка](docs/architecture.md) · [Релизы](https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest)
 
-[![Караваджо — Неверие святого Фомы](<https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/The_Incredulity_of_Saint_Thomas-Caravaggio_%281601-2%29.jpg/960px-The_Incredulity_of_Saint_Thomas-Caravaggio_%281601-2%29.jpg>)](<https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg>)
+[![Караваджо — Неверие святого Фомы](docs/images/caravaggio-incredulity-of-saint-thomas.jpg)](<https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg>)
 
 *Караваджо. «Неверие святого Фомы», ок. 1601–1602* · [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg>) · [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/)
 
