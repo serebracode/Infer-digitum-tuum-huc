@@ -33,8 +33,4 @@ Inferro was created because existing quota monitors often do more than necessary
 
 ---
 
-## Attribution and provenance
-
-- **Author and visual design:** Denis Serebryakov.
-- **Provider adapters and monochrome SVG logos:** derived from [AI Usage v0.7.0](https://github.com/burakgon/ai-usage-menubar/tree/v0.7.0), commit `8bb56860c05fddb0200d60d2e9c43ef33b3e67a2` (MIT). Original attribution (including OpenUsage and CodexBar) is retained in [LICENSE](LICENSE) and [NOTICE](NOTICE). The original UI, charts, Sparkle, sharing, and CI were not imported.
-- **Application icon (`Inferro.app`):** a square crop of Caravaggio's *The Incredulity of Saint Thomas* (1601–1602). Source: [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg>) (**Public Domain Mark 1.0**); asset: [Resources/Icons/Inferro-Caravaggio-square-1024.jpg](Resources/Icons/Inferro-Caravaggio-square-1024.jpg).
+**Author and visual design:** Denis Serebryakov.
