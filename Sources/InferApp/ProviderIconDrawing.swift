@@ -21,11 +21,10 @@ enum ProviderIconDrawing {
         applyOpticalScale: Bool = true
     ) {
         let drawRect: CGRect
-        if applyOpticalScale && providerID == "antigravity" {
-            // Optical compensation: -5% scale centered inside the menu bar slot.
-            let insetX = rect.width * 0.025
-            let insetY = rect.height * 0.025
-            drawRect = rect.insetBy(dx: insetX, dy: insetY)
+        if providerID == "antigravity" {
+            // Optical compensation: -10% in menu bar, -5% in dropdown.
+            let insetFraction: CGFloat = applyOpticalScale ? 0.05 : 0.025
+            drawRect = rect.insetBy(dx: rect.width * insetFraction, dy: rect.height * insetFraction)
         } else {
             drawRect = rect
         }
