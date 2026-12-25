@@ -1180,6 +1180,75 @@ private enum AboutAssets {
         }
         return .custom("EBGaramond-Regular", size: size)
     }
+
+    static func loadGitHubIcon() -> NSImage? {
+        let candidates: [URL?] = [
+            Bundle.main.url(forResource: "github", withExtension: "svg", subdirectory: "Icons"),
+            Bundle.main.resourceURL?.appendingPathComponent("Icons/github.svg"),
+            Bundle.module.url(forResource: "github", withExtension: "svg", subdirectory: "Icons")
+        ]
+        for case let url? in candidates where FileManager.default.fileExists(atPath: url.path) {
+            if let image = NSImage(contentsOf: url) {
+                image.isTemplate = true
+                return image
+            }
+        }
+        return nil
+    }
+
+    nonisolated static func fetchGitHubStarCount() async -> Int? {
+        guard let url = URL(
+            string: "https://api.github.com/repos/serebracode/Infer-digitum-tuum-huc"
+        ) else {
+            return nil
+        }
+        let config = URLSessionConfiguration.ephemeral
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 12
+        let session = URLSession(configuration: config)
+        defer { session.finishTasksAndInvalidate() }
+
+        var request = URLRequest(url: url)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("Inferro", forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse,
+                  (200...299).contains(http.statusCode),
+                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let count = json["stargazers_count"] as? Int
+            else {
+                return nil
+            }
+            return count
+        } catch {
+            return nil
+        }
+    }
+}
+
+private struct GitHubStarShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 24.0
+        let sy = rect.height / 24.0
+        var path = Path()
+        path.move(to: CGPoint(x: 12 * sx, y: 3 * sy))
+        path.addLine(to: CGPoint(x: 14.8 * sx, y: 8.7 * sy))
+        path.addLine(to: CGPoint(x: 21.0 * sx, y: 9.6 * sy))
+        path.addLine(to: CGPoint(x: 16.5 * sx, y: 14.0 * sy))
+        path.addLine(to: CGPoint(x: 17.6 * sx, y: 20.2 * sy))
+        path.addLine(to: CGPoint(x: 12.0 * sx, y: 17.3 * sy))
+        path.addLine(to: CGPoint(x: 6.4 * sx, y: 20.2 * sy))
+        path.addLine(to: CGPoint(x: 7.5 * sx, y: 14.0 * sy))
+        path.addLine(to: CGPoint(x: 3.0 * sx, y: 9.6 * sy))
+        path.addLine(to: CGPoint(x: 9.2 * sx, y: 8.7 * sy))
+        path.closeSubpath()
+        return path
+    }
 }
 
 private struct AboutSettingsTab: View {
@@ -1190,6 +1259,7 @@ private struct AboutSettingsTab: View {
         string: "https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg"
     )!
 
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var settings: InferSettingsStore
     let updateResult: UpdateCheckResult?
     let isCheckingUpdates: Bool
@@ -1201,6 +1271,8 @@ private struct AboutSettingsTab: View {
     let onChanged: (_ needsRefresh: Bool) -> Void
 
     @State private var paintingImage: NSImage?
+    @State private var githubIcon: NSImage?
+    @State private var starCount: Int?
     @State private var isCaptionHovered = false
     @State private var isStarButtonHovered = false
 
@@ -1259,17 +1331,7 @@ private struct AboutSettingsTab: View {
             Button {
                 NSWorkspace.shared.open(Self.githubRepoURL)
             } label: {
-                Text(L10n.t("Star on GitHub", "Оставить звезду на GitHub", lang: language))
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, 20)
-                    .frame(height: 32)
-                    .background(
-                        Capsule()
-                            .fill(Color.accentColor.opacity(isStarButtonHovered ? 0.90 : 1.0))
-                    )
+                githubStarButtonContent
             }
             .buttonStyle(.plain)
             .onHover { hovering in
@@ -1325,6 +1387,12 @@ private struct AboutSettingsTab: View {
             if paintingImage == nil {
                 paintingImage = AboutAssets.loadCaravaggioImage()
             }
+            if githubIcon == nil {
+                githubIcon = AboutAssets.loadGitHubIcon()
+            }
+        }
+        .task {
+            starCount = await AboutAssets.fetchGitHubStarCount()
         }
         .onDisappear {
             if isCaptionHovered {
@@ -1336,5 +1404,79 @@ private struct AboutSettingsTab: View {
                 NSCursor.pop()
             }
         }
+    }
+
+    private var githubStarButtonContent: some View {
+        let isDark = colorScheme == .dark
+        let foreground = isDark
+            ? Color(red: 0.92, green: 0.92, blue: 0.94)
+            : Color(red: 0.20, green: 0.20, blue: 0.20)
+        let border = isDark
+            ? Color.white.opacity(0.22)
+            : Color(red: 0.788, green: 0.788, blue: 0.812) // #C9C9CF
+        let starGold = Color(red: 0.918, green: 0.702, blue: 0.031) // #EAB308
+
+        let backgroundFill: AnyShapeStyle = {
+            if isDark {
+                if isStarButtonHovered {
+                    return AnyShapeStyle(Color(red: 0.26, green: 0.26, blue: 0.28))
+                }
+                return AnyShapeStyle(LinearGradient(
+                    colors: [
+                        Color(red: 0.23, green: 0.23, blue: 0.25),
+                        Color(red: 0.16, green: 0.16, blue: 0.18)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ))
+            } else {
+                if isStarButtonHovered {
+                    return AnyShapeStyle(Color(red: 0.969, green: 0.969, blue: 0.973)) // #F7F7F8
+                }
+                return AnyShapeStyle(LinearGradient(
+                    colors: [
+                        Color.white, // #FFFFFF
+                        Color(red: 0.933, green: 0.933, blue: 0.933) // #EEEEEE
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ))
+            }
+        }()
+
+        return HStack(spacing: 7) {
+            if let githubIcon {
+                Image(nsImage: githubIcon)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 18, height: 18)
+                    .foregroundStyle(foreground)
+            }
+
+            GitHubStarShape()
+                .fill(starGold)
+                .overlay(
+                    GitHubStarShape()
+                        .stroke(starGold, style: StrokeStyle(lineWidth: 1.3, lineJoin: .round))
+                )
+                .frame(width: 16, height: 16)
+
+            Text(starCount.map(String.init) ?? "—")
+                .font(.system(size: 16, weight: .semibold).monospacedDigit())
+                .foregroundStyle(foreground)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 31)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(backgroundFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(border, lineWidth: 1)
+        )
     }
 }
