@@ -35,7 +35,7 @@ Reading menu bar values (system font with tabular digits):
 
 Clicking the menu bar item opens the full list of tracked providers:
 
-- Each row shows the provider icon and explicit period labels (**«5 ч»** / 5-hour, **«Неделя»** / weekly, or the pool name for single fallback quotas).
+- Each row shows the provider icon and aligned `5h` and `7d` columns. Hovering over a provider row swaps its column values in place to show the remaining time until reset (days, hours, minutes).
 - On network failure, expired auth, or stale data, a yellow warning triangle and short status reason are shown.
 - **Last updated** shows the timestamp of the latest successful fetch (kept separate from failures).
 - **Refresh (`⌘R`)** triggers a manual refresh; **Settings (`⌘,`)** opens the Settings window; **Quit (`⌘Q`)** exits the app.
