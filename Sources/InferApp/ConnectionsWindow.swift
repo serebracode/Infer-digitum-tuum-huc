@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import QuotaCore
 import SwiftUI
 
@@ -1094,7 +1095,82 @@ private struct ProviderDetailView: View {
     }
 }
 
+@MainActor
+private enum AboutAssets {
+    private static var fontsRegistered = false
+
+    static func registerBundledFontsIfNeeded() {
+        guard !fontsRegistered else { return }
+        fontsRegistered = true
+
+        let candidates: [URL?] = [
+            Bundle.main.url(
+                forResource: "EBGaramond-Variable",
+                withExtension: "ttf",
+                subdirectory: "Fonts/EBGaramond"
+            ),
+            Bundle.main.resourceURL?.appendingPathComponent("Fonts/EBGaramond/EBGaramond-Variable.ttf"),
+            Bundle.module.url(
+                forResource: "EBGaramond-Variable",
+                withExtension: "ttf",
+                subdirectory: "Fonts/EBGaramond"
+            ),
+            Bundle.main.url(
+                forResource: "EBGaramond-Italic-Variable",
+                withExtension: "ttf",
+                subdirectory: "Fonts/EBGaramond"
+            ),
+            Bundle.main.resourceURL?.appendingPathComponent("Fonts/EBGaramond/EBGaramond-Italic-Variable.ttf"),
+            Bundle.module.url(
+                forResource: "EBGaramond-Italic-Variable",
+                withExtension: "ttf",
+                subdirectory: "Fonts/EBGaramond"
+            )
+        ]
+
+        var seen = Set<String>()
+        for case let url? in candidates {
+            guard seen.insert(url.path).inserted,
+                  FileManager.default.fileExists(atPath: url.path)
+            else {
+                continue
+            }
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+    }
+
+    static func loadCaravaggioImage() -> NSImage? {
+        let candidates: [URL?] = [
+            Bundle.main.url(
+                forResource: "caravaggio-incredulity-of-saint-thomas",
+                withExtension: "jpg",
+                subdirectory: "Images"
+            ),
+            Bundle.main.resourceURL?.appendingPathComponent("Images/caravaggio-incredulity-of-saint-thomas.jpg"),
+            Bundle.module.url(
+                forResource: "caravaggio-incredulity-of-saint-thomas",
+                withExtension: "jpg",
+                subdirectory: "Images"
+            )
+        ]
+
+        for case let url? in candidates where FileManager.default.fileExists(atPath: url.path) {
+            if let image = NSImage(contentsOf: url) {
+                return image
+            }
+        }
+        return nil
+    }
+}
+
 private struct AboutSettingsTab: View {
+    private static let githubRepoURL = URL(
+        string: "https://github.com/serebracode/Infer-digitum-tuum-huc"
+    )!
+    private static let paintingSourceURL = URL(
+        string: "https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg"
+    )!
+
     @ObservedObject var settings: InferSettingsStore
     let updateResult: UpdateCheckResult?
     let isCheckingUpdates: Bool
@@ -1105,168 +1181,121 @@ private struct AboutSettingsTab: View {
     let onDownloadUpdate: () -> Void
     let onChanged: (_ needsRefresh: Bool) -> Void
 
+    @State private var paintingImage: NSImage?
+    @State private var isCaptionHovered = false
+
     private var language: AppLanguage { settings.language }
 
-    private var versionString: String {
+    private var versionTitle: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return L10n.t("Version \(short) (\(build))", "Версия \(short) (\(build))", lang: language)
+        return "Inferro v\(short)"
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            Spacer(minLength: 8)
+        VStack(spacing: 0) {
+            Spacer(minLength: 16)
 
-            Image(nsImage: NSApplication.shared.applicationIconImage)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 72, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Text(versionTitle)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.primary)
 
-            VStack(spacing: 3) {
-                Text("Inferro")
-                    .font(.body.weight(.semibold))
-                Text(versionString)
-                    .font(.body)
+            Text("Infer digitum tuum huc")
+                .font(.custom("EBGaramond-Regular", size: 30))
+                .foregroundStyle(.primary)
+                .padding(.top, 20)
+
+            Text("Ioannes 20, 27")
+                .font(.custom("EBGaramond-Regular", size: 17))
+                .foregroundStyle(.primary.opacity(0.88))
+                .padding(.top, 4)
+
+            if let paintingImage {
+                Image(nsImage: paintingImage)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 368, height: 272)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .padding(.top, 24)
+            }
+
+            Button {
+                NSWorkspace.shared.open(Self.paintingSourceURL)
+            } label: {
+                Text("Caravaggio, The Incredulity of Saint Thomas, c. 1601–1602")
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(isCaptionHovered ? .primary : .secondary)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                isCaptionHovered = hovering
+                if hovering {
+                    NSCursor.pointingHand.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
+            .padding(.top, 8)
+
+            Button {
+                NSWorkspace.shared.open(Self.githubRepoURL)
+            } label: {
+                Text(L10n.t("Star on GitHub", "Оставить звезду на GitHub", lang: language))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 2)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .padding(.top, 24)
+
+            if case let .updateAvailable(_, latest, _, downloadURL, assetSHA256, _) = updateResult {
+                HStack(spacing: 8) {
+                    Text(L10n.t(
+                        "Version \(latest) is available",
+                        "Доступна версия \(latest)",
+                        lang: language
+                    ))
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-            }
 
-            Text(L10n.t(
-                "Local, read-only macOS menu bar monitor for AI service quotas.",
-                "Локальный монитор квот AI-сервисов для строки меню macOS.",
-                lang: language
-            ))
-            .font(.body)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 360)
-
-            VStack(spacing: 8) {
-                HStack(spacing: 10) {
-                    Button(L10n.t("Check for Updates", "Проверить обновления", lang: language)) {
-                        onCheckForUpdates()
+                    Button(
+                        (downloadURL != nil && assetSHA256 != nil)
+                            ? L10n.t("Download & Verify", "Скачать и проверить", lang: language)
+                            : L10n.t("Open Release", "Открыть релиз", lang: language)
+                    ) {
+                        onDownloadUpdate()
                     }
-                    .disabled(isCheckingUpdates || isDownloadingUpdate)
-
-                    if case let .updateAvailable(_, _, _, downloadURL, assetSHA256, _) = updateResult {
-                        let hasVerifiedDownload = downloadURL != nil && assetSHA256 != nil
-                        Button(
-                            hasVerifiedDownload
-                                ? L10n.t("Download & Verify", "Скачать и проверить", lang: language)
-                                : L10n.t("Open Release", "Открыть релиз", lang: language)
-                        ) {
-                            onDownloadUpdate()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(isDownloadingUpdate)
-                    }
+                    .buttonStyle(.link)
+                    .font(.system(size: 12))
+                    .disabled(isDownloadingUpdate)
                 }
-                .font(.body)
-
-                updateStatusView
+                .padding(.top, 12)
             }
 
-            VStack(spacing: 6) {
-                Text(L10n.t(
-                    "If Inferro is useful, star it on GitHub.",
-                    "Если Inferro полезен, поставьте звезду на GitHub.",
-                    lang: language
-                ))
-                .font(.body)
-                .foregroundStyle(.secondary)
-
-                HStack(spacing: 6) {
-                    Text(L10n.t("Denis Serebryakov", "Денис Серебряков", lang: language))
-                        .foregroundStyle(.secondary)
-                    Text("·")
-                        .foregroundStyle(.secondary)
-                    Link(
-                        "serebryakov.com",
-                        destination: URL(string: "https://www.serebryakov.com")!
-                    )
-                }
-                .font(.body)
-
-                HStack(spacing: 16) {
-                    Link(
-                        "GitHub",
-                        destination: URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc")!
-                    )
-                    Link(
-                        L10n.t("Releases", "Релизы", lang: language),
-                        destination: URL(string: "https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest")!
-                    )
-                }
-                .font(.body)
+            if let updateDownloadStatus {
+                Text(updateDownloadStatus)
+                    .font(.system(size: 11))
+                    .foregroundStyle(updateDownloadIsError ? Color.red : Color.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 380)
+                    .padding(.top, 6)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 16)
         }
-        .padding(24)
+        .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task {
-            if settings.automaticUpdatesEnabled {
-                onCheckForUpdates()
+        .onAppear {
+            AboutAssets.registerBundledFontsIfNeeded()
+            if paintingImage == nil {
+                paintingImage = AboutAssets.loadCaravaggioImage()
             }
         }
-    }
-
-    @ViewBuilder
-    private var updateStatusView: some View {
-        if isDownloadingUpdate {
-            HStack(spacing: 6) {
-                ProgressView()
-                    .controlSize(.small)
-                Text(L10n.t(
-                    "Downloading and verifying…",
-                    "Загрузка и проверка целостности…",
-                    lang: language
-                ))
-                .font(.body)
-                .foregroundStyle(.secondary)
-            }
-        } else if let updateDownloadStatus {
-            Text(updateDownloadStatus)
-                .font(.body)
-                .foregroundStyle(updateDownloadIsError ? Color.red : Color.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
-        } else if isCheckingUpdates {
-            HStack(spacing: 6) {
-                ProgressView()
-                    .controlSize(.small)
-                Text(L10n.t("Checking for updates…", "Проверка обновлений…", lang: language))
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-            }
-        } else if let updateResult {
-            switch updateResult {
-            case let .upToDate(_, latest, _):
-                Text(L10n.t(
-                    "Up to date (\(latest))",
-                    "Установлена последняя версия (\(latest))",
-                    lang: language
-                ))
-                .font(.body)
-                .foregroundStyle(.secondary)
-
-            case let .updateAvailable(_, latest, _, _, _, _):
-                Text(L10n.t(
-                    "Version \(latest) is available",
-                    "Доступна версия \(latest)",
-                    lang: language
-                ))
-                .font(.body)
-                .foregroundStyle(Color.accentColor)
-
-            case .failed:
-                Text(L10n.t(
-                    "Could not check for updates",
-                    "Не удалось проверить обновления",
-                    lang: language
-                ))
-                .font(.body)
-                .foregroundStyle(.secondary)
+        .onDisappear {
+            if isCaptionHovered {
+                isCaptionHovered = false
+                NSCursor.pop()
             }
         }
     }

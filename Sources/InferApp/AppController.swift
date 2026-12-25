@@ -20,6 +20,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var notificationsDenied = false
     private var latestUpdateResult: UpdateCheckResult?
     private var isCheckingUpdates = false
+    private var quitArmedUntil: Date?
+    private var quitDisarmWorkItem: DispatchWorkItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         quotaMenu.menu.delegate = self
@@ -130,7 +132,27 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func quit() {
-        NSApplication.shared.terminate(nil)
+        let now = Date()
+        if let armedUntil = quitArmedUntil, now <= armedUntil {
+            quitDisarmWorkItem?.cancel()
+            quitDisarmWorkItem = nil
+            quitArmedUntil = nil
+            NSApplication.shared.terminate(nil)
+            return
+        }
+        quitDisarmWorkItem?.cancel()
+        quitArmedUntil = now.addingTimeInterval(5.0)
+        render(engine.readings)
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.quitArmedUntil = nil
+                self.quitDisarmWorkItem = nil
+                self.render(self.engine.readings)
+            }
+        }
+        quitDisarmWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0, execute: work)
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -170,10 +192,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             lastUpdated: lastUpdated,
             language: settings.language
         )
+        let isQuitArmed = quitArmedUntil.map { Date() <= $0 } ?? false
         quotaMenu.update(
             items: activeItems,
             lastUpdated: lastUpdated,
             language: settings.language,
+            quitArmed: isQuitArmed,
             target: self
         )
         connections.update(

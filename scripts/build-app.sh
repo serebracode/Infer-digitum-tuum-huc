@@ -7,8 +7,14 @@ APP="dist/Inferro.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 /usr/bin/ditto "$BIN" "$APP/Contents/MacOS/Infer"
 cp LICENSE NOTICE "$APP/Contents/Resources/"
-rm -rf "$APP/Contents/Resources/Icons"
+rm -rf "$APP/Contents/Resources/Icons" "$APP/Contents/Resources/Fonts" "$APP/Contents/Resources/Images"
 /usr/bin/ditto "Sources/InferApp/Resources/Icons" "$APP/Contents/Resources/Icons"
+if [ -d "Sources/InferApp/Resources/Fonts" ]; then
+  /usr/bin/ditto "Sources/InferApp/Resources/Fonts" "$APP/Contents/Resources/Fonts"
+fi
+if [ -d "Sources/InferApp/Resources/Images" ]; then
+  /usr/bin/ditto "Sources/InferApp/Resources/Images" "$APP/Contents/Resources/Images"
+fi
 if [ -f "Resources/Icons/Inferro.icns" ]; then
   cp "Resources/Icons/Inferro.icns" "$APP/Contents/Resources/Inferro.icns"
 fi
@@ -26,6 +32,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
+<key>ATSApplicationFontsPath</key><string>Fonts</string>
 </dict></plist>
 PLIST
 /usr/bin/plutil -lint "$APP/Contents/Info.plist"

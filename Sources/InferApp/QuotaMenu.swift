@@ -13,6 +13,7 @@ final class QuotaMenu {
     private var latestItems: [ProviderDisplayItem] = []
     private var latestUpdated: Date?
     private var latestLanguage: AppLanguage = .en
+    private var latestQuitArmed = false
     private weak var latestTarget: AppController?
     private var isOpen = false
 
@@ -20,11 +21,13 @@ final class QuotaMenu {
         items: [ProviderDisplayItem],
         lastUpdated: Date?,
         language: AppLanguage,
+        quitArmed: Bool = false,
         target: AppController
     ) {
         latestItems = items
         latestUpdated = lastUpdated
         latestLanguage = language
+        latestQuitArmed = quitArmed
         latestTarget = target
 
         if isOpen {
@@ -78,11 +81,36 @@ final class QuotaMenu {
 
         menu.addItem(.separator())
 
+        let quitTitle = L10n.t("Quit", "Выход", lang: lang)
+        let quitHint = latestQuitArmed
+            ? L10n.t("click again", "нажмите ещё раз", lang: lang)
+            : L10n.t("click twice", "нажать дважды", lang: lang)
         let quitItem = NSMenuItem(
-            title: L10n.t("Quit", "Выход", lang: lang),
+            title: quitTitle,
             action: #selector(AppController.quit),
             keyEquivalent: ""
         )
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.tabStops = [NSTextTab(textAlignment: .right, location: Self.rowWidth - 44)]
+        let attributedQuit = NSMutableAttributedString(
+            string: quitTitle,
+            attributes: [
+                .font: NSFont.menuFont(ofSize: 0),
+                .foregroundColor: NSColor.labelColor,
+                .paragraphStyle: paragraph
+            ]
+        )
+        attributedQuit.append(
+            NSAttributedString(
+                string: "\t\(quitHint)",
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 12, weight: .regular),
+                    .foregroundColor: NSColor.secondaryLabelColor,
+                    .paragraphStyle: paragraph
+                ]
+            )
+        )
+        quitItem.attributedTitle = attributedQuit
         quitItem.target = latestTarget
         menu.addItem(quitItem)
     }

@@ -13,7 +13,11 @@ let package = Package(
         .executableTarget(
             name: "InferApp",
             dependencies: ["QuotaCore"],
-            resources: [.copy("Resources/Icons")]
+            resources: [
+                .copy("Resources/Icons"),
+                .copy("Resources/Fonts"),
+                .copy("Resources/Images")
+            ]
         ),
         .testTarget(name: "QuotaCoreTests", dependencies: ["QuotaCore"])
     ]
