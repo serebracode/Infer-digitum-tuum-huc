@@ -1,6 +1,6 @@
 # Inferro
 
-### A native macOS menu bar quota monitor for AI services
+A native macOS menu bar quota monitor for AI services
 
 **English** | [Русский](README.ru.md)
 
