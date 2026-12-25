@@ -1281,7 +1281,7 @@ private struct AboutSettingsTab: View {
                 }
             }
             .padding(.top, 36)
-            .padding(.bottom, 8)
+            .padding(.bottom, 12)
 
             if case let .updateAvailable(_, latest, _, downloadURL, assetSHA256, _) = updateResult {
                 HStack(spacing: 8) {
