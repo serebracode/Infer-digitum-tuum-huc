@@ -201,7 +201,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         isCheckingUpdates = true
         connections.updateUpdateStatus(result: latestUpdateResult, isChecking: true)
 
-        let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         let result = await updateChecker.checkLatest(currentVersion: currentVersion)
         if case .failed = result {
             // Keep prior lastUpdateCheckAt on transient failure so background check can retry later.
