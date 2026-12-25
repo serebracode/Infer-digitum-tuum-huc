@@ -169,7 +169,7 @@ final class QuotaMenu {
 private final class DropdownProvidersCardNSView: NSView {
     private static let nameFont = NSFont.systemFont(ofSize: 13, weight: .regular)
     private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-    private static let unitFont = NSFont.systemFont(ofSize: 12, weight: .regular)
+    private static let unitFont = NSFont.systemFont(ofSize: 13, weight: .regular)
     private static let statusFont = NSFont.systemFont(ofSize: 12, weight: .regular)
 
     private static let outerHorizontalPadding: CGFloat = 6
@@ -180,7 +180,7 @@ private final class DropdownProvidersCardNSView: NSView {
     private static let innerHorizontalPadding: CGFloat = 12
     private static let iconSize: CGFloat = 21
     private static let iconNameGap: CGFloat = 10
-    private static let columnWidth: CGFloat = 56
+    private static let columnWidth: CGFloat = 58
     private static let columnGap: CGFloat = 10
     private static let valueUnitGap: CGFloat = 2.5
 
@@ -318,9 +318,11 @@ private final class DropdownProvidersCardNSView: NSView {
         let trailingEdge = cardRect.maxX - Self.innerHorizontalPadding
         let col2Right = trailingEdge
         let col1Right = col2Right - Self.columnWidth - Self.columnGap
+        let lineHeight = ("0" as NSString).size(withAttributes: valueAttrs).height
 
         for (index, item) in items.enumerated() {
             let rowY = cardRect.minY + Self.cardVerticalPadding + CGFloat(index) * rowHeight
+            let lineTopY = rowY + floor((rowHeight - lineHeight) / 2.0)
             let isHoveredRow = (index == hoveredRowIndex) && rowHasCountdown(item, isRussian: isRussian)
             let iconY = rowY + floor((rowHeight - Self.iconSize) / 2.0)
 
@@ -336,40 +338,38 @@ private final class DropdownProvidersCardNSView: NSView {
             switch item.content {
             case let .dual(session, weekly):
                 if isHoveredRow,
-                   let parts = session.resetCountdownParts(now: openedAt, isRussian: isRussian) {
-                    drawCountdownParts(
-                        parts,
+                   let text = session.formattedResetCountdown(now: openedAt, isRussian: isRussian) {
+                    drawSingleColorText(
+                        text,
                         rightEdge: col1Right,
-                        rowY: rowY,
-                        valueAttrs: valueAttrs,
-                        unitAttrs: unitAttrs
+                        lineTopY: lineTopY,
+                        attrs: valueAttrs
                     )
                 } else {
                     drawValueWithUnit(
                         value: session.formattedValue(showPercentSign: true),
                         unit: shortUnit(for: session.periodLabel ?? "5h"),
                         rightEdge: col1Right,
-                        rowY: rowY,
+                        lineTopY: lineTopY,
                         valueAttrs: valueAttrs,
                         unitAttrs: unitAttrs
                     )
                 }
 
                 if isHoveredRow,
-                   let parts = weekly.resetCountdownParts(now: openedAt, isRussian: isRussian) {
-                    drawCountdownParts(
-                        parts,
+                   let text = weekly.formattedResetCountdown(now: openedAt, isRussian: isRussian) {
+                    drawSingleColorText(
+                        text,
                         rightEdge: col2Right,
-                        rowY: rowY,
-                        valueAttrs: valueAttrs,
-                        unitAttrs: unitAttrs
+                        lineTopY: lineTopY,
+                        attrs: valueAttrs
                     )
                 } else {
                     drawValueWithUnit(
                         value: weekly.formattedValue(showPercentSign: true),
                         unit: shortUnit(for: weekly.periodLabel ?? "Weekly"),
                         rightEdge: col2Right,
-                        rowY: rowY,
+                        lineTopY: lineTopY,
                         valueAttrs: valueAttrs,
                         unitAttrs: unitAttrs
                     )
@@ -378,24 +378,23 @@ private final class DropdownProvidersCardNSView: NSView {
 
             case let .single(metric):
                 let unit = metric.periodLabel.map(shortUnit(for:))
-                let countdownParts = isHoveredRow
-                    ? metric.resetCountdownParts(now: openedAt, isRussian: isRussian)
+                let countdownText = isHoveredRow
+                    ? metric.formattedResetCountdown(now: openedAt, isRussian: isRussian)
                     : nil
                 if unit == "5h" {
-                    if let countdownParts {
-                        drawCountdownParts(
-                            countdownParts,
+                    if let countdownText {
+                        drawSingleColorText(
+                            countdownText,
                             rightEdge: col1Right,
-                            rowY: rowY,
-                            valueAttrs: valueAttrs,
-                            unitAttrs: unitAttrs
+                            lineTopY: lineTopY,
+                            attrs: valueAttrs
                         )
                     } else {
                         drawValueWithUnit(
                             value: metric.formattedValue(showPercentSign: true),
                             unit: unit,
                             rightEdge: col1Right,
-                            rowY: rowY,
+                            lineTopY: lineTopY,
                             valueAttrs: valueAttrs,
                             unitAttrs: unitAttrs
                         )
@@ -403,20 +402,19 @@ private final class DropdownProvidersCardNSView: NSView {
                     rightContentLeft = col1Right - Self.columnWidth
                 } else {
                     let drawnWidth: CGFloat
-                    if let countdownParts {
-                        drawnWidth = drawCountdownParts(
-                            countdownParts,
+                    if let countdownText {
+                        drawnWidth = drawSingleColorText(
+                            countdownText,
                             rightEdge: col2Right,
-                            rowY: rowY,
-                            valueAttrs: valueAttrs,
-                            unitAttrs: unitAttrs
+                            lineTopY: lineTopY,
+                            attrs: valueAttrs
                         )
                     } else {
                         drawnWidth = drawValueWithUnit(
                             value: metric.formattedValue(showPercentSign: true),
                             unit: unit,
                             rightEdge: col2Right,
-                            rowY: rowY,
+                            lineTopY: lineTopY,
                             valueAttrs: valueAttrs,
                             unitAttrs: unitAttrs
                         )
@@ -474,12 +472,11 @@ private final class DropdownProvidersCardNSView: NSView {
                 value: paragraph,
                 range: NSRange(location: 0, length: composed.length)
             )
-            let textHeight = Self.nameFont.ascender - Self.nameFont.descender
             let nameRect = NSRect(
                 x: nameX,
-                y: rowY + floor((rowHeight - textHeight) / 2.0),
+                y: lineTopY,
                 width: availableNameWidth,
-                height: ceil(textHeight) + 2
+                height: ceil(lineHeight) + 2
             )
             composed.draw(with: nameRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         }
@@ -490,7 +487,7 @@ private final class DropdownProvidersCardNSView: NSView {
         value: String,
         unit: String?,
         rightEdge: CGFloat,
-        rowY: CGFloat,
+        lineTopY: CGFloat,
         valueAttrs: [NSAttributedString.Key: Any],
         unitAttrs: [NSAttributedString.Key: Any]
     ) -> CGFloat {
@@ -501,18 +498,15 @@ private final class DropdownProvidersCardNSView: NSView {
             let unitSize = unitNS.size(withAttributes: unitAttrs)
             let totalWidth = valueSize.width + Self.valueUnitGap + unitSize.width
             let startX = rightEdge - totalWidth
-            let valueY = rowY + floor((rowHeight - valueSize.height) / 2.0)
-            let unitY = rowY + floor((rowHeight - unitSize.height) / 2.0) + 0.5
-            valueNS.draw(at: NSPoint(x: startX, y: valueY), withAttributes: valueAttrs)
+            valueNS.draw(at: NSPoint(x: startX, y: lineTopY), withAttributes: valueAttrs)
             unitNS.draw(
-                at: NSPoint(x: startX + valueSize.width + Self.valueUnitGap, y: unitY),
+                at: NSPoint(x: startX + valueSize.width + Self.valueUnitGap, y: lineTopY),
                 withAttributes: unitAttrs
             )
             return totalWidth
         } else {
             let startX = rightEdge - valueSize.width
-            let valueY = rowY + floor((rowHeight - valueSize.height) / 2.0)
-            valueNS.draw(at: NSPoint(x: startX, y: valueY), withAttributes: valueAttrs)
+            valueNS.draw(at: NSPoint(x: startX, y: lineTopY), withAttributes: valueAttrs)
             return valueSize.width
         }
     }
@@ -520,45 +514,26 @@ private final class DropdownProvidersCardNSView: NSView {
     private func rowHasCountdown(_ item: ProviderDisplayItem, isRussian: Bool) -> Bool {
         switch item.content {
         case let .dual(session, weekly):
-            return session.resetCountdownParts(now: openedAt, isRussian: isRussian) != nil
-                || weekly.resetCountdownParts(now: openedAt, isRussian: isRussian) != nil
+            return session.formattedResetCountdown(now: openedAt, isRussian: isRussian) != nil
+                || weekly.formattedResetCountdown(now: openedAt, isRussian: isRussian) != nil
         case let .single(metric):
-            return metric.resetCountdownParts(now: openedAt, isRussian: isRussian) != nil
+            return metric.formattedResetCountdown(now: openedAt, isRussian: isRussian) != nil
         case .warning, .loading:
             return false
         }
     }
 
     @discardableResult
-    private func drawCountdownParts(
-        _ parts: [(value: String, unit: String)],
+    private func drawSingleColorText(
+        _ text: String,
         rightEdge: CGFloat,
-        rowY: CGFloat,
-        valueAttrs: [NSAttributedString.Key: Any],
-        unitAttrs: [NSAttributedString.Key: Any]
+        lineTopY: CGFloat,
+        attrs: [NSAttributedString.Key: Any]
     ) -> CGFloat {
-        let partGap: CGFloat = 3.5
-        let measured = parts.map { part -> (NSString, CGSize, NSString, CGSize) in
-            let vNS = part.value as NSString
-            let uNS = part.unit as NSString
-            return (vNS, vNS.size(withAttributes: valueAttrs), uNS, uNS.size(withAttributes: unitAttrs))
-        }
-        let totalWidth = measured.enumerated().reduce(CGFloat(0)) { acc, entry in
-            let (_, vSize, _, uSize) = entry.element
-            return acc + vSize.width + uSize.width + (entry.offset > 0 ? partGap : 0)
-        }
-        var cursorX = rightEdge - totalWidth
-        for (idx, item) in measured.enumerated() {
-            if idx > 0 { cursorX += partGap }
-            let (vNS, vSize, uNS, uSize) = item
-            let valueY = rowY + floor((rowHeight - vSize.height) / 2.0)
-            let unitY = rowY + floor((rowHeight - uSize.height) / 2.0) + 0.5
-            vNS.draw(at: NSPoint(x: cursorX, y: valueY), withAttributes: valueAttrs)
-            cursorX += vSize.width
-            uNS.draw(at: NSPoint(x: cursorX, y: unitY), withAttributes: unitAttrs)
-            cursorX += uSize.width
-        }
-        return totalWidth
+        let textNS = text as NSString
+        let size = textNS.size(withAttributes: attrs)
+        textNS.draw(at: NSPoint(x: rightEdge - size.width, y: lineTopY), withAttributes: attrs)
+        return size.width
     }
 
     private func shortUnit(for raw: String) -> String {
