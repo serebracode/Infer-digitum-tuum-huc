@@ -6,7 +6,7 @@ A native macOS menu bar quota monitor for AI services
 
 [User Guide](docs/USER-GUIDE.en.md) · [Developer & Architecture Guide](docs/architecture.en.md) · [Upstream Provider Contracts](docs/upstream-provider-contracts.md) · [Releases](https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest)
 
-[![Caravaggio — The Incredulity of Saint Thomas](docs/images/caravaggio-incredulity-of-saint-thomas.jpg)](<https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg>)
+[![Inferro in the macOS menu bar over Caravaggio — The Incredulity of Saint Thomas](docs/images/inferro-hero.jpg)](<https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg>)
 
 *Caravaggio, The Incredulity of Saint Thomas, c. 1601–1602* · [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg>) · [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/)
 
@@ -22,12 +22,6 @@ Inferro was created because existing quota monitors often do more than necessary
 2. **First launch (ad-hoc signed, no Apple Developer ID yet):** because Inferro is not yet notarized with an Apple Developer ID, macOS may block the first launch with an unverified developer warning. Open `Inferro.app` once, dismiss the warning, then go to **System Settings → Privacy & Security → Security**, click **Open Anyway** next to Inferro, and confirm.
 3. **Platform:** built and verified on Apple Silicon (`arm64`, macOS 14+). Intel builds are not claimed.
 4. **Build from source:** `swift test -j 2`, `./scripts/build-app.sh`, `./scripts/build-dmg.sh` (see [docs/architecture.en.md](docs/architecture.en.md)).
-
-&nbsp;
-
-<img src="docs/images/inferro-menu-bar.png" alt="Inferro in the macOS menu bar and dropdown menu" width="100%">
-
-&nbsp;
 
 ## Highlights
 

@@ -6,7 +6,7 @@
 
 [Руководство пользователя](docs/USER-GUIDE.md) · [Архитектура и разработка](docs/architecture.md) · [Релизы](https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest)
 
-[![Караваджо — Неверие святого Фомы](docs/images/caravaggio-incredulity-of-saint-thomas.jpg)](<https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg>)
+[![Inferro в строке меню macOS на фоне картины Караваджо «Неверие святого Фомы»](docs/images/inferro-hero.jpg)](<https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg>)
 
 *Караваджо. «Неверие святого Фомы», ок. 1601–1602* · [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg>) · [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/)
 
@@ -22,12 +22,6 @@ Inferro появился потому, что существующие мони�
 2. **Первый запуск (локальная ad-hoc подпись, пока без Apple Developer ID):** так как у приложения пока нет Apple Developer ID и notarization, macOS может заблокировать первый запуск предупреждением о непроверенном разработчике. Попробуйте открыть `Inferro.app`, закройте предупреждение, затем перейдите в **Системные настройки → Конфиденциальность и безопасность → Безопасность**, нажмите **Открыть всё равно** напротив Inferro и подтвердите запуск.
 3. **Платформа:** собрано и проверено на Apple Silicon (`arm64`, macOS 14+). Сборки под Intel не заявляются.
 4. **Сборка из исходников:** `swift test -j 2`, `./scripts/build-app.sh`, `./scripts/build-dmg.sh` (подробности в [docs/architecture.md](docs/architecture.md)).
-
-&nbsp;
-
-<img src="docs/images/inferro-menu-bar.png" alt="Inferro в строке меню macOS и выпадающем списке" width="100%">
-
-&nbsp;
 
 ## Возможности
 
