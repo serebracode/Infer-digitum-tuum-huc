@@ -12,6 +12,8 @@
 
 **Inferro** (*Infer digitum tuum huc*) is a local, read-only macOS menu bar quota monitor for AI services. No model generations, no local server, no web UI, no charts, and no telemetry.
 
+Inferro was created because existing quota monitors often do more than necessary, while a simple, native macOS tool is surprisingly hard to find. The idea is to see the essential information at a glance, without opening another app or navigating a dashboard. Its approach is deliberately austere: just what is needed, right in the menu bar.
+
 ## Installation (macOS 14+, Apple Silicon)
 
 - **Prebuilt DMG:** download `Inferro.dmg` from the [latest release](https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest), open it, and drag `Inferro.app` to `Applications`.
