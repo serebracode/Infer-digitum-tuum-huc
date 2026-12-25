@@ -88,8 +88,8 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
             let hosting = NSHostingController(rootView: root)
             let w = NSWindow(contentViewController: hosting)
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            w.setContentSize(NSSize(width: 500, height: 520))
-            w.minSize = NSSize(width: 480, height: 500)
+            w.setContentSize(NSSize(width: 500, height: 590))
+            w.minSize = NSSize(width: 480, height: 580)
             w.isReleasedWhenClosed = false
             w.delegate = self
             w.toolbarStyle = .preference
@@ -331,7 +331,7 @@ private struct SettingsRootView: View {
                     )
                 }
             }
-            .frame(minWidth: 480, idealWidth: 500, minHeight: 500, idealHeight: 520)
+            .frame(minWidth: 480, idealWidth: 500, minHeight: 580, idealHeight: 590)
         } else {
             EmptyView()
         }
@@ -679,7 +679,9 @@ private struct ProvidersSettingsTab: View {
                             }
                         }
                     } label: {
-                        Text(L10n.t("Add Provider…", "Добавить провайдер…", lang: lang))
+                        Text(L10n.t("Add Provider", "Добавить провайдер", lang: lang))
+                            .lineLimit(1)
+                            .fixedSize()
                     }
                     .fixedSize()
                 }

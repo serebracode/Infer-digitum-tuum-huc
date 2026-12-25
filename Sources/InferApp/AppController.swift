@@ -10,9 +10,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let notifications = NotificationService()
     private let updateChecker = UpdateChecker()
     private lazy var engine = QuotaEngine(
-        enabledIDs: settings.needsInitialAutoDetection
-            ? Set(QuotaEngine.providerIDs)
-            : settings.engineEnabledProviderIDs
+        enabledIDs: settings.discoveryEngineProviderIDs
     )
     private lazy var alertTracker = QuotaAlertTracker(state: settings.loadAlertState())
     private var refreshTask: Task<Void, Never>?
@@ -59,11 +57,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             let rows = await engine.refresh()
             guard !Task.isCancelled else { return }
-            if settings.needsInitialAutoDetection {
-                let expanded = QuotaPresentation.expandedReadings(from: rows)
-                settings.applyInitialAutoDetection(from: expanded)
-                engine.setEnabledIDs(settings.engineEnabledProviderIDs)
-            }
+            let expanded = QuotaPresentation.expandedReadings(from: rows)
+            settings.syncDetectedProviders(from: expanded)
+            engine.setEnabledIDs(settings.discoveryEngineProviderIDs)
             evaluateAlerts(rows)
             refreshTask = nil
             render(engine.readings, isRefreshing: false)
@@ -120,7 +116,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         ) { [weak self] needsRefresh in
             guard let self else { return }
-            engine.setEnabledIDs(settings.engineEnabledProviderIDs)
+            engine.setEnabledIDs(settings.discoveryEngineProviderIDs)
             if settings.alertSettings.isAnyEnabled {
                 notifications.requestAuthorizationIfNeeded()
             }

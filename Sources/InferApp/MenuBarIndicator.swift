@@ -20,10 +20,16 @@ final class MenuBarIndicator {
     private var isMenuOpen = false
     private var collapseWorkItem: DispatchWorkItem?
     private var hoverWatchdogTimer: Timer?
+    private var animationTimer: Timer?
+    private var animationStartTime: CFTimeInterval = 0
+    private var animationStartProgress: Double = 0
+    private var animationTargetProgress: Double = 0
+    private var expansionProgress: Double = 0
     private var hasRenderedInitialState = false
 
     private static let collapseDelay: TimeInterval = 0.20
     private static let watchdogInterval: TimeInterval = 0.25
+    private static let animationDuration: TimeInterval = 0.24
 
     init() {
         item.button?.title = ""
@@ -58,7 +64,9 @@ final class MenuBarIndicator {
             collapseWorkItem?.cancel()
             collapseWorkItem = nil
             stopHoverWatchdog()
+            stopExpansionAnimation()
             isHoverExpanded = false
+            expansionProgress = mode == .alwaysExpanded && !items.isEmpty ? 1.0 : 0.0
         }
 
         applyVisualState()
@@ -68,6 +76,7 @@ final class MenuBarIndicator {
         collapseWorkItem?.cancel()
         collapseWorkItem = nil
         stopHoverWatchdog()
+        stopExpansionAnimation()
     }
 
     func setMenuOpen(_ open: Bool) {
@@ -127,7 +136,7 @@ final class MenuBarIndicator {
         ) else { return }
 
         isHoverExpanded = true
-        applyVisualState()
+        animateExpansion(to: 1.0)
         startHoverWatchdog()
     }
 
@@ -154,11 +163,60 @@ final class MenuBarIndicator {
                 ) else { return }
                 self.isHoverExpanded = false
                 self.stopHoverWatchdog()
-                self.applyVisualState()
+                self.animateExpansion(to: 0.0)
             }
         }
         collapseWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.collapseDelay, execute: work)
+    }
+
+    private func animateExpansion(to target: Double) {
+        stopExpansionAnimation()
+        let clampedTarget = min(max(target, 0.0), 1.0)
+        if abs(expansionProgress - clampedTarget) < 0.001 {
+            expansionProgress = clampedTarget
+            applyVisualState()
+            return
+        }
+        animationStartTime = CACurrentMediaTime()
+        animationStartProgress = expansionProgress
+        animationTargetProgress = clampedTarget
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.stepExpansionAnimation()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        animationTimer = timer
+        stepExpansionAnimation()
+    }
+
+    private func stepExpansionAnimation() {
+        let elapsed = CACurrentMediaTime() - animationStartTime
+        let rawT = min(max(elapsed / Self.animationDuration, 0.0), 1.0)
+        let easedT: Double
+        if animationTargetProgress > animationStartProgress {
+            // Delicate ease-out cubic on reveal.
+            easedT = 1.0 - pow(1.0 - rawT, 3.0)
+        } else {
+            // Smooth ease-in-out cubic on collapse.
+            easedT = rawT < 0.5
+                ? 4.0 * rawT * rawT * rawT
+                : 1.0 - pow(-2.0 * rawT + 2.0, 3.0) / 2.0
+        }
+        expansionProgress = animationStartProgress + (animationTargetProgress - animationStartProgress) * easedT
+        applyVisualState()
+
+        if rawT >= 1.0 {
+            expansionProgress = animationTargetProgress
+            stopExpansionAnimation()
+            applyVisualState()
+        }
+    }
+
+    private func stopExpansionAnimation() {
+        animationTimer?.invalidate()
+        animationTimer = nil
     }
 
     private func startHoverWatchdog() {
@@ -194,13 +252,23 @@ final class MenuBarIndicator {
         installViewsIfNeeded()
         guard let stripView else { return }
 
-        let visibleItems = MenuBarExpansionLogic.visibleItems(
-            from: selectedItems,
-            mode: displayMode,
-            isHoverExpanded: isHoverExpanded
-        )
-        let layout = stripView.computeLayout(for: visibleItems, showPercentSign: showPercentSign)
-        let width = CGFloat(layout.totalWidth)
+        let effectiveProgress: Double
+        if selectedItems.isEmpty {
+            effectiveProgress = 0.0
+        } else if displayMode == .alwaysExpanded {
+            effectiveProgress = 1.0
+        } else {
+            effectiveProgress = expansionProgress
+        }
+
+        let compactLayout = stripView.computeLayout(for: [], showPercentSign: showPercentSign)
+        let expandedLayout = selectedItems.isEmpty
+            ? compactLayout
+            : stripView.computeLayout(for: selectedItems, showPercentSign: showPercentSign)
+
+        let interpolatedWidth = compactLayout.totalWidth
+            + (expandedLayout.totalWidth - compactLayout.totalWidth) * effectiveProgress
+        let width = CGFloat(interpolatedWidth.rounded())
         let height = button.bounds.height > 0 ? button.bounds.height : 22
         let frame = NSRect(x: 0, y: 0, width: width, height: height)
 
@@ -213,7 +281,12 @@ final class MenuBarIndicator {
         if trackingView?.frame != frame {
             trackingView?.frame = frame
         }
-        stripView.update(layout: layout, showPercentSign: showPercentSign)
+        stripView.update(
+            layout: effectiveProgress > 0.001 ? expandedLayout : compactLayout,
+            compactMarkX: compactLayout.compactMarkX,
+            showPercentSign: showPercentSign,
+            revealProgress: effectiveProgress
+        )
         trackingView?.updateTrackingAreas()
 
         let updatedTooltip = Self.formatUpdatedTooltip(lastUpdated, language: language)
@@ -274,6 +347,8 @@ private final class MenuBarStripNSView: NSView {
     private static let loadingMeasureAttributes: [NSAttributedString.Key: Any] = [.font: loadingFont]
 
     private var showPercentSign = true
+    private var revealProgress: Double = 1.0
+    private var compactMarkX: Double = (MenuBarStripLayout.compactWidth - MenuBarStripLayout.iconSize) / 2.0
     private var layout = MenuBarStripLayout.compute(
         items: [],
         measureDual: { _ in 0 },
@@ -312,9 +387,16 @@ private final class MenuBarStripNSView: NSView {
         )
     }
 
-    func update(layout: MenuBarStripLayout.Result, showPercentSign: Bool) {
+    func update(
+        layout: MenuBarStripLayout.Result,
+        compactMarkX: Double,
+        showPercentSign: Bool,
+        revealProgress: Double
+    ) {
         self.layout = layout
+        self.compactMarkX = compactMarkX
         self.showPercentSign = showPercentSign
+        self.revealProgress = revealProgress
         needsDisplay = true
     }
 
@@ -326,9 +408,9 @@ private final class MenuBarStripNSView: NSView {
         let iconSize = CGFloat(MenuBarStripLayout.iconSize)
         let iconY = floor((bounds.height - iconSize) / 2.0)
 
-        if layout.showsCompactMarkOnly {
+        if layout.showsCompactMarkOnly || revealProgress <= 0.001 {
             let markRect = CGRect(
-                x: CGFloat(layout.compactMarkX),
+                x: CGFloat(compactMarkX),
                 y: iconY,
                 width: iconSize,
                 height: iconSize
@@ -342,22 +424,48 @@ private final class MenuBarStripNSView: NSView {
             return
         }
 
+        // Cross-fade the compact mandorla out during the first third of expansion.
+        if revealProgress < 0.35 {
+            let markAlpha = CGFloat(max(0.0, 1.0 - (revealProgress / 0.35)))
+            let markRect = CGRect(
+                x: CGFloat(compactMarkX),
+                y: iconY,
+                width: iconSize,
+                height: iconSize
+            )
+            ProviderIconDrawing.draw(
+                providerID: "infer",
+                in: context,
+                rect: markRect,
+                color: primaryColor.withAlphaComponent(markAlpha).cgColor
+            )
+        }
+
+        let contentAlpha = CGFloat(min(1.0, max(0.0, revealProgress * 1.35)))
+        let slideOffset = CGFloat((1.0 - revealProgress) * -6.0)
+        let activePrimary = primaryColor.withAlphaComponent(contentAlpha)
+        let activeSecondary = secondaryColor.withAlphaComponent(contentAlpha)
+
         let dualAttrs: [NSAttributedString.Key: Any] = [
             .font: Self.dualFont,
-            .foregroundColor: primaryColor
+            .foregroundColor: activePrimary
         ]
         let singleAttrs: [NSAttributedString.Key: Any] = [
             .font: Self.singleFont,
-            .foregroundColor: primaryColor
+            .foregroundColor: activePrimary
         ]
         let loadingAttrs: [NSAttributedString.Key: Any] = [
             .font: Self.loadingFont,
-            .foregroundColor: secondaryColor
+            .foregroundColor: activeSecondary
         ]
+
+        context.saveGState()
+        context.clip(to: bounds)
+        defer { context.restoreGState() }
 
         for block in layout.blocks {
             let iconRect = CGRect(
-                x: CGFloat(block.iconX),
+                x: CGFloat(block.iconX) + slideOffset,
                 y: iconY,
                 width: iconSize,
                 height: iconSize
@@ -366,15 +474,15 @@ private final class MenuBarStripNSView: NSView {
                 providerID: block.item.iconID,
                 in: context,
                 rect: iconRect,
-                color: primaryColor.cgColor
+                color: activePrimary.cgColor
             )
 
-            let metricX = CGFloat(block.metricX)
+            let metricX = CGFloat(block.metricX) + slideOffset
 
             switch block.item.content {
             case let .dual(session, weekly):
-                let topValue = session.formattedValue(showPercentSign: showPercentSign) as NSString
-                let bottomValue = weekly.formattedValue(showPercentSign: showPercentSign) as NSString
+                let topValue = animatedMetricText(session) as NSString
+                let bottomValue = animatedMetricText(weekly) as NSString
                 let topSize = topValue.size(withAttributes: dualAttrs)
                 let bottomSize = bottomValue.size(withAttributes: dualAttrs)
                 let lineGap: CGFloat = -1.5
@@ -389,7 +497,7 @@ private final class MenuBarStripNSView: NSView {
                 )
 
             case let .single(metric):
-                let valueText = metric.formattedValue(showPercentSign: showPercentSign) as NSString
+                let valueText = animatedMetricText(metric) as NSString
                 let valueSize = valueText.size(withAttributes: singleAttrs)
                 let valueY = floor((bounds.height - valueSize.height) / 2.0)
                 valueText.draw(at: NSPoint(x: metricX, y: valueY), withAttributes: singleAttrs)
@@ -410,7 +518,7 @@ private final class MenuBarStripNSView: NSView {
                         in: NSRect(x: drawX, y: drawY, width: drawW, height: drawH),
                         from: .zero,
                         operation: .sourceOver,
-                        fraction: 1.0,
+                        fraction: contentAlpha,
                         respectFlipped: true,
                         hints: nil
                     )
@@ -423,6 +531,14 @@ private final class MenuBarStripNSView: NSView {
                 text.draw(at: NSPoint(x: metricX, y: y), withAttributes: loadingAttrs)
             }
         }
+    }
+
+    private func animatedMetricText(_ metric: QuotaMetricValue) -> String {
+        if revealProgress >= 0.999 {
+            return metric.formattedValue(showPercentSign: showPercentSign)
+        }
+        let displayed = Int((Double(metric.percent) * revealProgress).rounded())
+        return showPercentSign ? "\(displayed)%" : "\(displayed)"
     }
 }
 

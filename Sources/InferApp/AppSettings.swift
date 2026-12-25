@@ -39,6 +39,7 @@ final class InferSettingsStore: ObservableObject {
         static let alertState = "quotaAlertState.v1"
         static let antigravityClaudeSeeded = "antigravityClaudeSeeded.v1"
         static let autoDetectedOnly = "autoDetectedOnly.v1"
+        static let manuallyRemovedProviders = "manuallyRemovedProviders.v1"
         static let lastUpdateCheckAt = "lastUpdateCheckAt.v1"
         static let automaticUpdatesEnabled = "automaticUpdatesEnabled.v1"
         static let lastNotifiedUpdateVersion = "lastNotifiedUpdateVersion.v1"
@@ -49,6 +50,12 @@ final class InferSettingsStore: ObservableObject {
     @Published var enabledProviderIDs: Set<String> {
         didSet {
             defaults.set(Array(enabledProviderIDs).sorted(), forKey: Key.enabledProviders)
+        }
+    }
+
+    private(set) var manuallyRemovedProviderIDs: Set<String> {
+        didSet {
+            defaults.set(Array(manuallyRemovedProviderIDs).sorted(), forKey: Key.manuallyRemovedProviders)
         }
     }
 
@@ -137,34 +144,50 @@ final class InferSettingsStore: ObservableObject {
 
     /// On first run (or migration), keeps only providers actually detected on this Mac
     /// so absent tools are never pre-enabled or cluttering Settings.
-    func applyInitialAutoDetection(from expandedReadings: [ConnectionReading]) {
-        guard needsInitialAutoDetection else { return }
+    /// On subsequent refreshes, any newly detected local provider (unless manually removed)
+    /// is added to the providers list without forcing it into the menu bar.
+    func syncDetectedProviders(from expandedReadings: [ConnectionReading]) {
         let detected = Set(
             expandedReadings
                 .filter { $0.installed == true }
                 .map(\.id)
         )
-        guard !detected.isEmpty else {
+        if needsInitialAutoDetection {
+            guard !detected.isEmpty else {
+                defaults.set(true, forKey: Key.autoDetectedOnly)
+                return
+            }
+            enabledProviderIDs = detected
+            menuBarProviderIDs = menuBarProviderIDs.intersection(detected)
+            if menuBarProviderIDs.isEmpty {
+                menuBarProviderIDs = detected
+            }
             defaults.set(true, forKey: Key.autoDetectedOnly)
             return
         }
-        enabledProviderIDs = detected
-        menuBarProviderIDs = menuBarProviderIDs.intersection(detected)
-        if menuBarProviderIDs.isEmpty {
-            menuBarProviderIDs = detected
+
+        let newlyDetected = detected.subtracting(enabledProviderIDs).subtracting(manuallyRemovedProviderIDs)
+        guard !newlyDetected.isEmpty else { return }
+        for providerID in newlyDetected {
+            setEnabled(true, for: providerID)
         }
-        defaults.set(true, forKey: Key.autoDetectedOnly)
     }
 
     /// Adds a provider via the native "+" menu (tracks it and enables menu bar by default).
     func addProvider(_ providerID: String) {
+        manuallyRemovedProviderIDs.remove(providerID)
         setEnabled(true, for: providerID)
         menuBarProviderIDs.insert(providerID)
     }
 
     /// Removes a provider via the native "−" button (stops tracking and removes from menu bar).
     func removeProvider(_ providerID: String) {
+        manuallyRemovedProviderIDs.insert(providerID)
         setEnabled(false, for: providerID)
+    }
+
+    var discoveryEngineProviderIDs: Set<String> {
+        Set(QuotaEngine.providerIDs).subtracting(manuallyRemovedProviderIDs)
     }
 
     static var defaultDisplayOrder: [String] {
@@ -219,6 +242,7 @@ final class InferSettingsStore: ObservableObject {
         }
 
         self.enabledProviderIDs = initialEnabled
+        self.manuallyRemovedProviderIDs = Set(defaults.stringArray(forKey: Key.manuallyRemovedProviders) ?? [])
         self.menuBarProviderIDs = initialMenuBar
         self.providerOrder = initialOrder
         self.valueMode = defaults.string(forKey: Key.valueMode)

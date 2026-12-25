@@ -213,8 +213,8 @@ final class QuotaPresentationTests: XCTestCase {
             measureLoading: { 10.0 }
         )
         XCTAssertTrue(compact.showsCompactMarkOnly)
-        XCTAssertEqual(compact.totalWidth, 33.0)
-        XCTAssertEqual(compact.compactMarkX, 6.0)
+        XCTAssertEqual(compact.totalWidth, 22.0)
+        XCTAssertEqual(compact.compactMarkX, 0.5)
         XCTAssertTrue(compact.blocks.isEmpty)
 
         let items = QuotaPresentation.buildItems(
