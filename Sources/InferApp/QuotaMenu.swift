@@ -13,7 +13,6 @@ final class QuotaMenu {
     private var latestItems: [ProviderDisplayItem] = []
     private var latestUpdated: Date?
     private var latestLanguage: AppLanguage = .en
-    private var latestQuitArmed = false
     private weak var latestTarget: AppController?
     private var isOpen = false
 
@@ -21,13 +20,11 @@ final class QuotaMenu {
         items: [ProviderDisplayItem],
         lastUpdated: Date?,
         language: AppLanguage,
-        quitArmed: Bool = false,
         target: AppController
     ) {
         latestItems = items
         latestUpdated = lastUpdated
         latestLanguage = language
-        latestQuitArmed = quitArmed
         latestTarget = target
 
         if isOpen {
@@ -81,38 +78,25 @@ final class QuotaMenu {
 
         menu.addItem(.separator())
 
-        let quitTitle = L10n.t("Quit", "Выход", lang: lang)
-        let quitItem = NSMenuItem(
-            title: quitTitle,
-            action: #selector(AppController.quit),
-            keyEquivalent: ""
-        )
-        if latestQuitArmed {
-            let quitHint = L10n.t("Click again", "Нажмите ещё раз", lang: lang)
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.tabStops = [NSTextTab(textAlignment: .right, location: Self.rowWidth - 32)]
-            let attributedQuit = NSMutableAttributedString(
-                string: quitTitle,
-                attributes: [
-                    .font: NSFont.menuFont(ofSize: 0),
-                    .foregroundColor: NSColor.labelColor,
-                    .paragraphStyle: paragraph
-                ]
-            )
-            attributedQuit.append(
-                NSAttributedString(
-                    string: "\t\(quitHint)",
-                    attributes: [
-                        .font: NSFont.systemFont(ofSize: 12, weight: .regular),
-                        .foregroundColor: NSColor.secondaryLabelColor,
-                        .paragraphStyle: paragraph
-                    ]
-                )
-            )
-            quitItem.attributedTitle = attributedQuit
+        menu.addItem(makeQuitMenuItem(language: lang))
+    }
+
+    private func makeQuitMenuItem(language: AppLanguage) -> NSMenuItem {
+        let menuItem = NSMenuItem()
+        let title = L10n.t("Quit", "Выход", lang: language)
+        let hint = L10n.t("Click again", "Нажмите ещё раз", lang: language)
+        let target = latestTarget
+        let menuRef = menu
+        let view = DropdownQuitRowNSView(
+            frame: NSRect(x: 0, y: 0, width: Self.rowWidth, height: 24),
+            title: title,
+            confirmHint: hint
+        ) {
+            menuRef.cancelTracking()
+            target?.quit()
         }
-        quitItem.target = latestTarget
-        menu.addItem(quitItem)
+        menuItem.view = view
+        return menuItem
     }
 
     private func makeProvidersCardMenuItem(
@@ -420,6 +404,157 @@ private final class DropdownProvidersCardNSView: NSView {
         case "5h": return "5h"
         case "Weekly": return "7d"
         default: return raw
+        }
+    }
+}
+
+/// Pure AppKit Quit menu row that keeps the menu open on the first click,
+/// reveals a right-aligned "Click again" / "Нажмите ещё раз" prompt in place,
+/// and terminates on the second click.
+private final class DropdownQuitRowNSView: NSView {
+    private static let titleFont = NSFont.menuFont(ofSize: 0)
+    private static let hintFont = NSFont.systemFont(ofSize: 12, weight: .regular)
+    private static let highlightInsetX: CGFloat = 5
+    private static let textInsetX: CGFloat = 14
+
+    private let title: String
+    private let confirmHint: String
+    private let onConfirmQuit: () -> Void
+    private var isHovered = false
+    private var isArmed = false
+    private var trackingAreaRef: NSTrackingArea?
+    private var disarmWorkItem: DispatchWorkItem?
+
+    init(
+        frame: NSRect,
+        title: String,
+        confirmHint: String,
+        onConfirmQuit: @escaping () -> Void
+    ) {
+        self.title = title
+        self.confirmHint = confirmHint
+        self.onConfirmQuit = onConfirmQuit
+        super.init(frame: frame)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil {
+            disarmWorkItem?.cancel()
+            disarmWorkItem = nil
+        }
+    }
+
+    override var isFlipped: Bool { true }
+    override var isOpaque: Bool { false }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard bounds.contains(point) else { return }
+
+        if isArmed {
+            disarmWorkItem?.cancel()
+            disarmWorkItem = nil
+            onConfirmQuit()
+            return
+        }
+
+        isArmed = true
+        needsDisplay = true
+
+        disarmWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isArmed = false
+                self.disarmWorkItem = nil
+                self.needsDisplay = true
+            }
+        }
+        disarmWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0, execute: work)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+
+        if isHovered {
+            let highlightRect = CGRect(
+                x: Self.highlightInsetX,
+                y: 1,
+                width: bounds.width - Self.highlightInsetX * 2,
+                height: bounds.height - 2
+            )
+            let path = CGPath(
+                roundedRect: highlightRect,
+                cornerWidth: 5,
+                cornerHeight: 5,
+                transform: nil
+            )
+            context.saveGState()
+            context.addPath(path)
+            context.setFillColor(NSColor.controlAccentColor.cgColor)
+            context.fillPath()
+            context.restoreGState()
+        }
+
+        let titleColor: NSColor = isHovered ? .white : .labelColor
+        let titleAttrs: [NSAttributedString.Key: Any] = [
+            .font: Self.titleFont,
+            .foregroundColor: titleColor
+        ]
+        let titleNS = title as NSString
+        let titleSize = titleNS.size(withAttributes: titleAttrs)
+        let titleY = floor((bounds.height - titleSize.height) / 2.0)
+        titleNS.draw(at: NSPoint(x: Self.textInsetX, y: titleY), withAttributes: titleAttrs)
+
+        if isArmed {
+            let hintColor: NSColor = isHovered
+                ? NSColor.white.withAlphaComponent(0.85)
+                : .secondaryLabelColor
+            let hintAttrs: [NSAttributedString.Key: Any] = [
+                .font: Self.hintFont,
+                .foregroundColor: hintColor
+            ]
+            let hintNS = confirmHint as NSString
+            let hintSize = hintNS.size(withAttributes: hintAttrs)
+            let hintX = bounds.width - Self.textInsetX - hintSize.width
+            let hintY = floor((bounds.height - hintSize.height) / 2.0)
+            hintNS.draw(at: NSPoint(x: hintX, y: hintY), withAttributes: hintAttrs)
         }
     }
 }
