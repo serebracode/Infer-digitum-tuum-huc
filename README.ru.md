@@ -23,9 +23,9 @@ Inferro появился потому, что существующие мони�
 3. **Платформа:** собрано и проверено на Apple Silicon (`arm64`, macOS 14+). Сборки под Intel не заявляются.
 4. **Сборка из исходников:** `swift test -j 2`, `./scripts/build-app.sh`, `./scripts/build-dmg.sh` (подробности в [docs/architecture.md](docs/architecture.md)).
 
-## Возможности
-
 <img src="docs/images/inferro-menu-bar.png" alt="Inferro в строке меню macOS и выпадающем списке" width="453">
+
+## Возможности
 
 - **Три нативные поверхности:** строка меню (`MenuBarIndicator`), выпадающий список по клику (`QuotaMenu`) и окно «Настройки» (`ConnectionsWindow`) с поддержкой светлой и тёмной тем macOS и переключением языка (**English / Русский**).
 - **Минимальный расход ресурсов:** строка меню и выпадающий список отрисовываются на чистом AppKit/CoreGraphics без SwiftUI, окно настроек полностью освобождается при закрытии. В покое на Apple Silicon (macOS 26) приложение занимает **~15 МБ** физической памяти (`phys_footprint`), **0% CPU** и не имеет утечек.

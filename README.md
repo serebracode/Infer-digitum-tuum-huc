@@ -23,9 +23,9 @@ Inferro was created because existing quota monitors often do more than necessary
 3. **Platform:** built and verified on Apple Silicon (`arm64`, macOS 14+). Intel builds are not claimed.
 4. **Build from source:** `swift test -j 2`, `./scripts/build-app.sh`, `./scripts/build-dmg.sh` (see [docs/architecture.en.md](docs/architecture.en.md)).
 
-## Highlights
-
 <img src="docs/images/inferro-menu-bar.png" alt="Inferro in the macOS menu bar and dropdown menu" width="453">
+
+## Highlights
 
 - **Minimal memory footprint:** pure AppKit/CoreGraphics menu bar strip and dropdown (zero SwiftUI overhead at rest), with the Settings window released on close. Uses **~15 MB** physical memory (`phys_footprint`), **0% CPU**, and zero leaks at rest on Apple Silicon.
 - **Two menu bar modes:** *Expanded* strip with native-sized (21 pt) monochrome brand logos and left-aligned stacked figures (top = 5-hour, bottom = weekly, optional `%` sign), or *Compact* vertical mandorla that expands inline on hover. Hovering shows the last-updated timestamp in the tooltip; clicking opens the full dropdown with aligned `5h` / `7d` columns and non-interactive last-updated status.
