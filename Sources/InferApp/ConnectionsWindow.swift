@@ -489,6 +489,21 @@ private struct GeneralSettingsTab: View {
                     )
                 )
                 .disabled(!settings.isRunningFromAppBundle)
+
+                Toggle(
+                    L10n.t(
+                        "Check for updates automatically",
+                        "Автоматически проверять обновления",
+                        lang: lang
+                    ),
+                    isOn: Binding(
+                        get: { settings.automaticUpdatesEnabled },
+                        set: { newValue in
+                            settings.automaticUpdatesEnabled = newValue
+                            onChanged(false)
+                        }
+                    )
+                )
             }
 
             Section(L10n.t("Notifications", "Уведомления", lang: lang)) {
@@ -1125,23 +1140,6 @@ private struct AboutSettingsTab: View {
             .frame(maxWidth: 360)
 
             VStack(spacing: 8) {
-                Toggle(
-                    L10n.t(
-                        "Check for updates automatically",
-                        "Автоматически проверять обновления",
-                        lang: language
-                    ),
-                    isOn: Binding(
-                        get: { settings.automaticUpdatesEnabled },
-                        set: { newValue in
-                            settings.automaticUpdatesEnabled = newValue
-                            onChanged(false)
-                        }
-                    )
-                )
-                .toggleStyle(.switch)
-                .font(.body)
-
                 HStack(spacing: 10) {
                     Button(L10n.t("Check for Updates", "Проверить обновления", lang: language)) {
                         onCheckForUpdates()
