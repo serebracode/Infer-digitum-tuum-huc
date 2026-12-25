@@ -1,3 +1,3 @@
-<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="15" height="16" viewBox="0 0 15 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path id="Subtract" d="M15 1C11.134 1 8 4.13401 8 8C8 11.866 11.134 15 15 15V16H0V15C3.86599 15 7 11.866 7 8C7 4.13401 3.86599 1 0 1V0H15V1Z" fill="#000000"/>
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path id="Subtract" d="M15 1.02344C14.8232 1.009 14.6444 1 14.4639 1C10.8742 1.00023 7.96387 3.91029 7.96387 7.5C7.96387 11.0897 10.8742 13.9998 14.4639 14C14.6445 14 14.8231 13.99 15 13.9756V15H0V13.9756C0.176872 13.99 0.355536 14 0.536133 14C4.12579 13.9998 7.03613 11.0897 7.03613 7.5C7.03613 3.91029 4.12579 1.00023 0.536133 1C0.355563 1 0.176846 1.009 0 1.02344V0H15V1.02344Z" fill="#000000"/>
 </svg>

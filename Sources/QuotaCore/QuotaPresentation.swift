@@ -64,7 +64,7 @@ public enum MenuBarStripLayout {
     public static let iconSize: Double = 21
     public static let warningIconSize: Double = 14
     public static let compactIconWidth: Double = 15.0
-    public static let compactIconHeight: Double = 16.0
+    public static let compactIconHeight: Double = 15.0
     public static let compactWidth: Double = 24
     public static let minimumWidth: Double = 33
 
