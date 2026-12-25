@@ -155,28 +155,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func render(_ rows: [ConnectionReading], isRefreshing: Bool? = nil) {
         let expanded = expandedReadings(from: rows)
-        let menuBarItems = QuotaPresentation.buildItems(
+        let activeItems = QuotaPresentation.buildItems(
             from: expanded,
             order: settings.providerOrder,
             mode: settings.valueMode,
             onlyIDs: settings.menuBarProviderIDs
         )
-        let dropdownItems = QuotaPresentation.buildItems(
-            from: expanded,
-            order: settings.providerOrder,
-            mode: settings.valueMode
-        )
         let lastUpdated = QuotaPresentation.latestSuccessfulFetch(in: rows)
 
         indicator.update(
-            menuBarItems,
+            activeItems,
             mode: settings.menuBarDisplayMode,
             showPercentSign: settings.showPercentSign,
             lastUpdated: lastUpdated,
             language: settings.language
         )
         quotaMenu.update(
-            items: dropdownItems,
+            items: activeItems,
             lastUpdated: lastUpdated,
             language: settings.language,
             target: self
