@@ -18,9 +18,10 @@ Inferro was created because existing quota monitors often do more than necessary
 
 ## Installation (macOS 14+, Apple Silicon)
 
-- **Prebuilt DMG:** download `Inferro.dmg` from the [latest release](https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest), open it, and drag `Inferro.app` to `Applications`.
-- **Platform & signing:** built and verified on Apple Silicon (`arm64`, macOS 14+) with local ad-hoc signing. Intel builds and Apple notarization are not claimed.
-- **Build from source:** `swift test -j 2`, `./scripts/build-app.sh`, `./scripts/build-dmg.sh` (see [docs/architecture.en.md](docs/architecture.en.md)).
+1. Download `Inferro.dmg` from the [latest release](https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest), open it, and drag `Inferro.app` to `Applications`.
+2. **First launch (ad-hoc signed, no Apple Developer ID yet):** because Inferro is not yet notarized with an Apple Developer ID, macOS may block the first launch with an unverified developer warning. Open `Inferro.app` once, dismiss the warning, then go to **System Settings → Privacy & Security → Security**, click **Open Anyway** next to Inferro, and confirm.
+3. **Platform:** built and verified on Apple Silicon (`arm64`, macOS 14+). Intel builds are not claimed.
+4. **Build from source:** `swift test -j 2`, `./scripts/build-app.sh`, `./scripts/build-dmg.sh` (see [docs/architecture.en.md](docs/architecture.en.md)).
 
 ## Highlights
 

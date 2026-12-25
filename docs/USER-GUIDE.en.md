@@ -8,9 +8,10 @@
 - **Architecture:** locally built and verified on Apple Silicon (`arm64`). Intel builds and Apple notarization are not verified or claimed.
 - **Footprint:** ~**15 MB** physical memory (`phys_footprint`) at rest and **0% CPU** (menu bar and dropdown run on pure AppKit without SwiftUI; the Settings window is released on close).
 - **Installing from DMG:**
-  1. Open `dist/Inferro.dmg`.
+  1. Open `Inferro.dmg`.
   2. Drag `Inferro.app` into `Applications`.
   3. Launch `Inferro.app`. The app runs as a menu bar utility (`LSUIElement`) without a Dock icon.
+  4. **First launch without an Apple Developer ID:** because the app is currently ad-hoc signed (not yet notarized with an Apple Developer ID), macOS may show an unverified developer warning. Dismiss it, open **System Settings → Privacy & Security → Security**, click **Open Anyway** next to Inferro, and confirm. Alternatively, you can build from source directly on your Mac.
 - Existing third-party quota apps (such as AI Usage) are left untouched.
 
 ## Menu Bar

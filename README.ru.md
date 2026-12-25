@@ -18,9 +18,10 @@ Inferro появился потому, что существующие мони�
 
 ## Установка (macOS 14+, Apple Silicon)
 
-- **Готовая сборка:** скачайте `Inferro.dmg` со страницы [последнего релиза](https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest), откройте образ и перетащите `Inferro.app` в `Applications`.
-- **Подпись и платформа:** локальная ad-hoc подпись, собрано и проверено на Apple Silicon (`arm64`, macOS 14+). Сборки под Intel и Apple notarization не заявляются.
-- **Сборка из исходников:** `swift test -j 2`, `./scripts/build-app.sh`, `./scripts/build-dmg.sh` (подробности в [docs/architecture.md](docs/architecture.md)).
+1. Скачайте `Inferro.dmg` со страницы [последнего релиза](https://github.com/serebracode/Infer-digitum-tuum-huc/releases/latest), откройте образ и перетащите `Inferro.app` в `Applications`.
+2. **Первый запуск (локальная ad-hoc подпись, пока без Apple Developer ID):** так как у приложения пока нет Apple Developer ID и notarization, macOS может заблокировать первый запуск предупреждением о непроверенном разработчике. Попробуйте открыть `Inferro.app`, закройте предупреждение, затем перейдите в **Системные настройки → Конфиденциальность и безопасность → Безопасность**, нажмите **Открыть всё равно** напротив Inferro и подтвердите запуск.
+3. **Платформа:** собрано и проверено на Apple Silicon (`arm64`, macOS 14+). Сборки под Intel не заявляются.
+4. **Сборка из исходников:** `swift test -j 2`, `./scripts/build-app.sh`, `./scripts/build-dmg.sh` (подробности в [docs/architecture.md](docs/architecture.md)).
 
 ## Возможности
 
