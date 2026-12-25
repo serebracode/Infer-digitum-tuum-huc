@@ -1,4 +1,6 @@
-# Inferro (*Infer digitum tuum huc*)
+# Inferro
+
+### A native macOS menu bar quota monitor for AI services
 
 **English** | [Русский](README.ru.md)
 
