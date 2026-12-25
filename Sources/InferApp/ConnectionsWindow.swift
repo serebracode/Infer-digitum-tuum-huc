@@ -1183,6 +1183,7 @@ private struct AboutSettingsTab: View {
 
     @State private var paintingImage: NSImage?
     @State private var isCaptionHovered = false
+    @State private var isStarButtonHovered = false
 
     private var language: AppLanguage { settings.language }
 
@@ -1193,11 +1194,10 @@ private struct AboutSettingsTab: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 16)
-
             Text(versionTitle)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
+                .padding(.top, 24)
 
             Text("Infer digitum tuum huc")
                 .font(.custom("EBGaramond-Regular", size: 30))
@@ -1247,7 +1247,15 @@ private struct AboutSettingsTab: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .padding(.top, 24)
+            .onHover { hovering in
+                isStarButtonHovered = hovering
+                if hovering {
+                    NSCursor.pointingHand.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
+            .padding(.top, 36)
 
             if case let .updateAvailable(_, latest, _, downloadURL, assetSHA256, _) = updateResult {
                 HStack(spacing: 8) {
@@ -1282,7 +1290,7 @@ private struct AboutSettingsTab: View {
                     .padding(.top, 6)
             }
 
-            Spacer(minLength: 16)
+            Spacer(minLength: 36)
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1295,6 +1303,10 @@ private struct AboutSettingsTab: View {
         .onDisappear {
             if isCaptionHovered {
                 isCaptionHovered = false
+                NSCursor.pop()
+            }
+            if isStarButtonHovered {
+                isStarButtonHovered = false
                 NSCursor.pop()
             }
         }
