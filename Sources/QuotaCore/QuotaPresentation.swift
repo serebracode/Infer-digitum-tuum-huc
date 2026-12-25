@@ -63,7 +63,9 @@ public enum MenuBarStripLayout {
     public static let iconMetricSpacing: Double = 4
     public static let iconSize: Double = 21
     public static let warningIconSize: Double = 14
-    public static let compactWidth: Double = 22
+    public static let compactIconWidth: Double = 20.7295
+    public static let compactIconHeight: Double = 10.0
+    public static let compactWidth: Double = 28
     public static let minimumWidth: Double = 33
 
     public struct Block: Equatable, Sendable {
@@ -91,7 +93,7 @@ public enum MenuBarStripLayout {
     ) -> Result {
         if items.isEmpty {
             let totalWidth = compactWidth
-            let compactMarkX = (totalWidth - iconSize) / 2.0
+            let compactMarkX = (totalWidth - compactIconWidth) / 2.0
             return Result(
                 totalWidth: totalWidth,
                 showsCompactMarkOnly: true,

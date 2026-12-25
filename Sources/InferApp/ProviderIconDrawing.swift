@@ -20,24 +20,22 @@ enum ProviderIconDrawing {
         color: CGColor,
         applyOpticalScale: Bool = true
     ) {
-        if providerID != "infer" {
-            let drawRect: CGRect
-            if applyOpticalScale && providerID == "antigravity" {
-                // Optical compensation: -5% scale centered inside the menu bar slot.
-                let insetX = rect.width * 0.025
-                let insetY = rect.height * 0.025
-                drawRect = rect.insetBy(dx: insetX, dy: insetY)
-            } else {
-                drawRect = rect
-            }
-            if ProviderIconLoader.drawTemplateMask(
-                for: providerID,
-                in: context,
-                rect: drawRect,
-                color: color
-            ) {
-                return
-            }
+        let drawRect: CGRect
+        if applyOpticalScale && providerID == "antigravity" {
+            // Optical compensation: -5% scale centered inside the menu bar slot.
+            let insetX = rect.width * 0.025
+            let insetY = rect.height * 0.025
+            drawRect = rect.insetBy(dx: insetX, dy: insetY)
+        } else {
+            drawRect = rect
+        }
+        if ProviderIconLoader.drawTemplateMask(
+            for: providerID,
+            in: context,
+            rect: drawRect,
+            color: color
+        ) {
+            return
         }
 
         context.saveGState()

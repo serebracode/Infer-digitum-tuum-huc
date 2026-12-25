@@ -348,7 +348,7 @@ private final class MenuBarStripNSView: NSView {
 
     private var showPercentSign = true
     private var revealProgress: Double = 1.0
-    private var compactMarkX: Double = (MenuBarStripLayout.compactWidth - MenuBarStripLayout.iconSize) / 2.0
+    private var compactMarkX: Double = (MenuBarStripLayout.compactWidth - MenuBarStripLayout.compactIconWidth) / 2.0
     private var layout = MenuBarStripLayout.compute(
         items: [],
         measureDual: { _ in 0 },
@@ -407,18 +407,20 @@ private final class MenuBarStripNSView: NSView {
         let secondaryColor = NSColor.secondaryLabelColor
         let iconSize = CGFloat(MenuBarStripLayout.iconSize)
         let iconY = floor((bounds.height - iconSize) / 2.0)
+        let compactW = CGFloat(MenuBarStripLayout.compactIconWidth)
+        let compactH = CGFloat(MenuBarStripLayout.compactIconHeight)
+        let compactMarkRect = CGRect(
+            x: CGFloat(compactMarkX),
+            y: (bounds.height - compactH) / 2.0,
+            width: compactW,
+            height: compactH
+        )
 
         if layout.showsCompactMarkOnly || revealProgress <= 0.001 {
-            let markRect = CGRect(
-                x: CGFloat(compactMarkX),
-                y: iconY,
-                width: iconSize,
-                height: iconSize
-            )
             ProviderIconDrawing.draw(
                 providerID: "infer",
                 in: context,
-                rect: markRect,
+                rect: compactMarkRect,
                 color: primaryColor.cgColor
             )
             return
@@ -427,16 +429,10 @@ private final class MenuBarStripNSView: NSView {
         // Cross-fade the compact mandorla out during the first third of expansion.
         if revealProgress < 0.35 {
             let markAlpha = CGFloat(max(0.0, 1.0 - (revealProgress / 0.35)))
-            let markRect = CGRect(
-                x: CGFloat(compactMarkX),
-                y: iconY,
-                width: iconSize,
-                height: iconSize
-            )
             ProviderIconDrawing.draw(
                 providerID: "infer",
                 in: context,
-                rect: markRect,
+                rect: compactMarkRect,
                 color: primaryColor.withAlphaComponent(markAlpha).cgColor
             )
         }
