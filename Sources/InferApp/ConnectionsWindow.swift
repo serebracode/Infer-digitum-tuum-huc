@@ -1161,6 +1161,25 @@ private enum AboutAssets {
         }
         return nil
     }
+
+    static func ebGaramondOldstyleFont(size: CGFloat) -> Font {
+        registerBundledFontsIfNeeded()
+        guard let base = NSFont(name: "EBGaramond-Regular", size: size) else {
+            return .custom("EBGaramond-Regular", size: size)
+        }
+        let descriptor = base.fontDescriptor.addingAttributes([
+            .featureSettings: [
+                [
+                    NSFontDescriptor.FeatureKey.typeIdentifier: kNumberCaseType,
+                    NSFontDescriptor.FeatureKey.selectorIdentifier: kLowerCaseNumbersSelector
+                ]
+            ]
+        ])
+        if let configured = NSFont(descriptor: descriptor, size: size) {
+            return Font(configured)
+        }
+        return .custom("EBGaramond-Regular", size: size)
+    }
 }
 
 private struct AboutSettingsTab: View {
@@ -1206,7 +1225,7 @@ private struct AboutSettingsTab: View {
                 .padding(.top, 12)
 
             Text("Ioannes 20, 27")
-                .font(.custom("EBGaramond-Regular", size: 17))
+                .font(AboutAssets.ebGaramondOldstyleFont(size: 17))
                 .foregroundStyle(.primary.opacity(0.88))
                 .padding(.top, 4)
 
