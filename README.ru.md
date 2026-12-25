@@ -41,8 +41,4 @@ Inferro читает только документированные локал�
 
 ---
 
-## Авторство и происхождение
-
-- **Авторство и визуальные решения:** Денис Серебряков.
-- **Адаптеры и монохромные SVG-логотипы провайдеров:** донор [AI Usage v0.7.0](https://github.com/burakgon/ai-usage-menubar/tree/v0.7.0), commit `8bb56860c05fddb0200d60d2e9c43ef33b3e67a2` (MIT). Исходная атрибуция (включая OpenUsage и CodexBar) сохранена в [LICENSE](LICENSE) и [NOTICE](NOTICE). Старые UI, графики, Sparkle, sharing и CI не импортированы.
-- **Иконка приложения (`Inferro.app`):** квадратный фрагмент картины Караваджо «Неверие святого Фомы» (*The Incredulity of Saint Thomas*, 1601–1602), источник — [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg) (**Public Domain Mark 1.0**), исходный файл: [Resources/Icons/Inferro-Caravaggio-square-1024.jpg](Resources/Icons/Inferro-Caravaggio-square-1024.jpg).
+**Авторство и визуальные решения:** Денис Серебряков.
