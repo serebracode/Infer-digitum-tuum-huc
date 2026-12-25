@@ -130,7 +130,8 @@ final class QuotaMenu {
             frame: NSRect(x: 0, y: 0, width: Self.rowWidth, height: totalHeight),
             items: items,
             language: language,
-            rowHeight: rowHeight
+            rowHeight: rowHeight,
+            openedAt: Date()
         )
         menuItem.view = view
         return menuItem
@@ -179,23 +180,28 @@ private final class DropdownProvidersCardNSView: NSView {
     private static let innerHorizontalPadding: CGFloat = 12
     private static let iconSize: CGFloat = 21
     private static let iconNameGap: CGFloat = 10
-    private static let columnWidth: CGFloat = 54
-    private static let columnGap: CGFloat = 8
+    private static let columnWidth: CGFloat = 56
+    private static let columnGap: CGFloat = 10
     private static let valueUnitGap: CGFloat = 2.5
 
     private let items: [ProviderDisplayItem]
     private let language: AppLanguage
     private let rowHeight: CGFloat
+    private let openedAt: Date
+    private var hoveredRowIndex: Int?
+    private var trackingAreaRef: NSTrackingArea?
 
     init(
         frame: NSRect,
         items: [ProviderDisplayItem],
         language: AppLanguage,
-        rowHeight: CGFloat
+        rowHeight: CGFloat,
+        openedAt: Date
     ) {
         self.items = items
         self.language = language
         self.rowHeight = rowHeight
+        self.openedAt = openedAt
         super.init(frame: frame)
     }
 
@@ -205,6 +211,55 @@ private final class DropdownProvidersCardNSView: NSView {
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        updateHoverRow(from: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        updateHoverRow(from: event)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if hoveredRowIndex != nil {
+            hoveredRowIndex = nil
+            needsDisplay = true
+        }
+    }
+
+    private func updateHoverRow(from event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let cardTop = Self.outerTopPadding + Self.cardVerticalPadding
+        guard bounds.contains(point) else {
+            if hoveredRowIndex != nil {
+                hoveredRowIndex = nil
+                needsDisplay = true
+            }
+            return
+        }
+        let relativeY = point.y - cardTop
+        let index = Int(floor(relativeY / rowHeight))
+        let nextIndex = (index >= 0 && index < items.count) ? index : nil
+        if hoveredRowIndex != nextIndex {
+            hoveredRowIndex = nextIndex
+            needsDisplay = true
+        }
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -257,6 +312,7 @@ private final class DropdownProvidersCardNSView: NSView {
             .foregroundColor: secondaryColor
         ]
 
+        let isRussian = language == .ru
         let iconX = cardRect.minX + Self.innerHorizontalPadding
         let nameX = iconX + Self.iconSize + Self.iconNameGap
         let trailingEdge = cardRect.maxX - Self.innerHorizontalPadding
@@ -265,6 +321,7 @@ private final class DropdownProvidersCardNSView: NSView {
 
         for (index, item) in items.enumerated() {
             let rowY = cardRect.minY + Self.cardVerticalPadding + CGFloat(index) * rowHeight
+            let isHoveredRow = (index == hoveredRowIndex) && rowHasCountdown(item, isRussian: isRussian)
             let iconY = rowY + floor((rowHeight - Self.iconSize) / 2.0)
 
             ProviderIconDrawing.draw(
@@ -278,45 +335,92 @@ private final class DropdownProvidersCardNSView: NSView {
             let rightContentLeft: CGFloat
             switch item.content {
             case let .dual(session, weekly):
-                drawValueWithUnit(
-                    value: session.formattedValue(showPercentSign: true),
-                    unit: shortUnit(for: session.periodLabel ?? "5h"),
-                    rightEdge: col1Right,
-                    rowY: rowY,
-                    valueAttrs: valueAttrs,
-                    unitAttrs: unitAttrs
-                )
-                drawValueWithUnit(
-                    value: weekly.formattedValue(showPercentSign: true),
-                    unit: shortUnit(for: weekly.periodLabel ?? "Weekly"),
-                    rightEdge: col2Right,
-                    rowY: rowY,
-                    valueAttrs: valueAttrs,
-                    unitAttrs: unitAttrs
-                )
-                rightContentLeft = col1Right - Self.columnWidth
-
-            case let .single(metric):
-                let unit = metric.periodLabel.map(shortUnit(for:))
-                if unit == "5h" {
-                    drawValueWithUnit(
-                        value: metric.formattedValue(showPercentSign: true),
-                        unit: unit,
+                if isHoveredRow,
+                   let parts = session.resetCountdownParts(now: openedAt, isRussian: isRussian) {
+                    drawCountdownParts(
+                        parts,
                         rightEdge: col1Right,
                         rowY: rowY,
                         valueAttrs: valueAttrs,
                         unitAttrs: unitAttrs
                     )
-                    rightContentLeft = col1Right - Self.columnWidth
                 } else {
-                    let drawnWidth = drawValueWithUnit(
-                        value: metric.formattedValue(showPercentSign: true),
-                        unit: unit,
+                    drawValueWithUnit(
+                        value: session.formattedValue(showPercentSign: true),
+                        unit: shortUnit(for: session.periodLabel ?? "5h"),
+                        rightEdge: col1Right,
+                        rowY: rowY,
+                        valueAttrs: valueAttrs,
+                        unitAttrs: unitAttrs
+                    )
+                }
+
+                if isHoveredRow,
+                   let parts = weekly.resetCountdownParts(now: openedAt, isRussian: isRussian) {
+                    drawCountdownParts(
+                        parts,
                         rightEdge: col2Right,
                         rowY: rowY,
                         valueAttrs: valueAttrs,
                         unitAttrs: unitAttrs
                     )
+                } else {
+                    drawValueWithUnit(
+                        value: weekly.formattedValue(showPercentSign: true),
+                        unit: shortUnit(for: weekly.periodLabel ?? "Weekly"),
+                        rightEdge: col2Right,
+                        rowY: rowY,
+                        valueAttrs: valueAttrs,
+                        unitAttrs: unitAttrs
+                    )
+                }
+                rightContentLeft = col1Right - Self.columnWidth
+
+            case let .single(metric):
+                let unit = metric.periodLabel.map(shortUnit(for:))
+                let countdownParts = isHoveredRow
+                    ? metric.resetCountdownParts(now: openedAt, isRussian: isRussian)
+                    : nil
+                if unit == "5h" {
+                    if let countdownParts {
+                        drawCountdownParts(
+                            countdownParts,
+                            rightEdge: col1Right,
+                            rowY: rowY,
+                            valueAttrs: valueAttrs,
+                            unitAttrs: unitAttrs
+                        )
+                    } else {
+                        drawValueWithUnit(
+                            value: metric.formattedValue(showPercentSign: true),
+                            unit: unit,
+                            rightEdge: col1Right,
+                            rowY: rowY,
+                            valueAttrs: valueAttrs,
+                            unitAttrs: unitAttrs
+                        )
+                    }
+                    rightContentLeft = col1Right - Self.columnWidth
+                } else {
+                    let drawnWidth: CGFloat
+                    if let countdownParts {
+                        drawnWidth = drawCountdownParts(
+                            countdownParts,
+                            rightEdge: col2Right,
+                            rowY: rowY,
+                            valueAttrs: valueAttrs,
+                            unitAttrs: unitAttrs
+                        )
+                    } else {
+                        drawnWidth = drawValueWithUnit(
+                            value: metric.formattedValue(showPercentSign: true),
+                            unit: unit,
+                            rightEdge: col2Right,
+                            rowY: rowY,
+                            valueAttrs: valueAttrs,
+                            unitAttrs: unitAttrs
+                        )
+                    }
                     rightContentLeft = col2Right - max(Self.columnWidth, drawnWidth)
                 }
 
@@ -411,6 +515,50 @@ private final class DropdownProvidersCardNSView: NSView {
             valueNS.draw(at: NSPoint(x: startX, y: valueY), withAttributes: valueAttrs)
             return valueSize.width
         }
+    }
+
+    private func rowHasCountdown(_ item: ProviderDisplayItem, isRussian: Bool) -> Bool {
+        switch item.content {
+        case let .dual(session, weekly):
+            return session.resetCountdownParts(now: openedAt, isRussian: isRussian) != nil
+                || weekly.resetCountdownParts(now: openedAt, isRussian: isRussian) != nil
+        case let .single(metric):
+            return metric.resetCountdownParts(now: openedAt, isRussian: isRussian) != nil
+        case .warning, .loading:
+            return false
+        }
+    }
+
+    @discardableResult
+    private func drawCountdownParts(
+        _ parts: [(value: String, unit: String)],
+        rightEdge: CGFloat,
+        rowY: CGFloat,
+        valueAttrs: [NSAttributedString.Key: Any],
+        unitAttrs: [NSAttributedString.Key: Any]
+    ) -> CGFloat {
+        let partGap: CGFloat = 3.5
+        let measured = parts.map { part -> (NSString, CGSize, NSString, CGSize) in
+            let vNS = part.value as NSString
+            let uNS = part.unit as NSString
+            return (vNS, vNS.size(withAttributes: valueAttrs), uNS, uNS.size(withAttributes: unitAttrs))
+        }
+        let totalWidth = measured.enumerated().reduce(CGFloat(0)) { acc, entry in
+            let (_, vSize, _, uSize) = entry.element
+            return acc + vSize.width + uSize.width + (entry.offset > 0 ? partGap : 0)
+        }
+        var cursorX = rightEdge - totalWidth
+        for (idx, item) in measured.enumerated() {
+            if idx > 0 { cursorX += partGap }
+            let (vNS, vSize, uNS, uSize) = item
+            let valueY = rowY + floor((rowHeight - vSize.height) / 2.0)
+            let unitY = rowY + floor((rowHeight - uSize.height) / 2.0) + 0.5
+            vNS.draw(at: NSPoint(x: cursorX, y: valueY), withAttributes: valueAttrs)
+            cursorX += vSize.width
+            uNS.draw(at: NSPoint(x: cursorX, y: unitY), withAttributes: unitAttrs)
+            cursorX += uSize.width
+        }
+        return totalWidth
     }
 
     private func shortUnit(for raw: String) -> String {

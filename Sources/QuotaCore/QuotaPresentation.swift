@@ -157,12 +157,21 @@ public struct QuotaMetricValue: Equatable, Sendable {
     public let percent: Int
     /// True when the underlying quota is genuinely exhausted (0% remaining).
     public let isExhausted: Bool
+    /// Optional reset timestamp for hover countdown (days, hours, minutes).
+    public let resetsAt: Date?
 
-    public init(prefix: String?, periodLabel: String? = nil, percent: Int, isExhausted: Bool) {
+    public init(
+        prefix: String?,
+        periodLabel: String? = nil,
+        percent: Int,
+        isExhausted: Bool,
+        resetsAt: Date? = nil
+    ) {
         self.prefix = prefix
         self.periodLabel = periodLabel
         self.percent = min(max(percent, 0), 100)
         self.isExhausted = isExhausted
+        self.resetsAt = resetsAt
     }
 
     public var compactText: String {
@@ -171,6 +180,45 @@ public struct QuotaMetricValue: Equatable, Sendable {
 
     public func formattedValue(showPercentSign: Bool) -> String {
         showPercentSign ? "\(percent)%" : "\(percent)"
+    }
+
+    /// Formats remaining time until `resetsAt` as `(value, unit)` pairs (e.g. [("3", "h"), ("40", "m")]).
+    public func resetCountdownParts(now: Date = Date(), isRussian: Bool) -> [(value: String, unit: String)]? {
+        guard let resetsAt else { return nil }
+        let interval = resetsAt.timeIntervalSince(now)
+        guard interval > 0 else { return nil }
+
+        let totalMinutes = Int(interval / 60.0)
+        if totalMinutes < 1 {
+            return [("<1", isRussian ? "м" : "m")]
+        }
+
+        let days = totalMinutes / (24 * 60)
+        let hours = (totalMinutes % (24 * 60)) / 60
+        let minutes = totalMinutes % 60
+
+        if days > 0 {
+            let dayUnit = isRussian ? "д" : "d"
+            let hourUnit = isRussian ? "ч" : "h"
+            if hours > 0 {
+                return [(String(days), dayUnit), (String(hours), hourUnit)]
+            }
+            return [(String(days), dayUnit)]
+        }
+        if hours > 0 {
+            let hourUnit = isRussian ? "ч" : "h"
+            let minUnit = isRussian ? "м" : "m"
+            if minutes > 0 {
+                return [(String(hours), hourUnit), (String(minutes), minUnit)]
+            }
+            return [(String(hours), hourUnit)]
+        }
+        return [(String(minutes), isRussian ? "м" : "m")]
+    }
+
+    public func formattedResetCountdown(now: Date = Date(), isRussian: Bool) -> String? {
+        guard let parts = resetCountdownParts(now: now, isRussian: isRussian) else { return nil }
+        return parts.map { "\($0.value)\($0.unit)" }.joined(separator: " ")
     }
 }
 
@@ -403,7 +451,8 @@ public enum QuotaPresentation {
             prefix: prefix,
             periodLabel: periodLabel,
             percent: Int(rawValue.rounded()),
-            isExhausted: quota.remainingPercent <= 0
+            isExhausted: quota.remainingPercent <= 0,
+            resetsAt: quota.resetsAt
         )
     }
 }

@@ -269,6 +269,39 @@ final class QuotaPresentationTests: XCTestCase {
         XCTAssertEqual(noPercentStrip.blocks[0].metricWidth, 18.0)
     }
 
+    func testFormatsResetCountdownInDaysHoursAndMinutes() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let past = QuotaMetricValue(prefix: "S", percent: 50, isExhausted: false, resetsAt: now.addingTimeInterval(-10))
+        XCTAssertNil(past.formattedResetCountdown(now: now, isRussian: false))
+
+        let underMinute = QuotaMetricValue(prefix: "S", percent: 50, isExhausted: false, resetsAt: now.addingTimeInterval(30))
+        XCTAssertEqual(underMinute.formattedResetCountdown(now: now, isRussian: false), "<1m")
+        XCTAssertEqual(underMinute.formattedResetCountdown(now: now, isRussian: true), "<1м")
+
+        let minutesOnly = QuotaMetricValue(prefix: "S", percent: 50, isExhausted: false, resetsAt: now.addingTimeInterval(42 * 60))
+        XCTAssertEqual(minutesOnly.formattedResetCountdown(now: now, isRussian: false), "42m")
+        XCTAssertEqual(minutesOnly.formattedResetCountdown(now: now, isRussian: true), "42м")
+
+        let hoursAndMinutes = QuotaMetricValue(
+            prefix: "S",
+            percent: 50,
+            isExhausted: false,
+            resetsAt: now.addingTimeInterval((3 * 3600) + (25 * 60))
+        )
+        XCTAssertEqual(hoursAndMinutes.formattedResetCountdown(now: now, isRussian: false), "3h 25m")
+        XCTAssertEqual(hoursAndMinutes.formattedResetCountdown(now: now, isRussian: true), "3ч 25м")
+
+        let daysAndHours = QuotaMetricValue(
+            prefix: "W",
+            percent: 20,
+            isExhausted: false,
+            resetsAt: now.addingTimeInterval((2 * 86_400) + (5 * 3600))
+        )
+        XCTAssertEqual(daysAndHours.formattedResetCountdown(now: now, isRussian: false), "2d 5h")
+        XCTAssertEqual(daysAndHours.formattedResetCountdown(now: now, isRussian: true), "2д 5ч")
+    }
+
     private func makeReading(
         id: String,
         name: String,
