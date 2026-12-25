@@ -1194,15 +1194,16 @@ private struct AboutSettingsTab: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Spacer(minLength: 16)
+
             Text(versionTitle)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
-                .padding(.top, 24)
 
             Text("Infer digitum tuum huc")
                 .font(.custom("EBGaramond-Regular", size: 30))
                 .foregroundStyle(.primary)
-                .padding(.top, 20)
+                .padding(.top, 12)
 
             Text("Ioannes 20, 27")
                 .font(.custom("EBGaramond-Regular", size: 17))
@@ -1240,13 +1241,18 @@ private struct AboutSettingsTab: View {
                 NSWorkspace.shared.open(Self.githubRepoURL)
             } label: {
                 Text(L10n.t("Star on GitHub", "Оставить звезду на GitHub", lang: language))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white)
                     .lineLimit(1)
                     .fixedSize()
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, 20)
+                    .frame(height: 32)
+                    .background(
+                        Capsule()
+                            .fill(Color.accentColor.opacity(isStarButtonHovered ? 0.90 : 1.0))
+                    )
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(.plain)
             .onHover { hovering in
                 isStarButtonHovered = hovering
                 if hovering {
@@ -1290,7 +1296,7 @@ private struct AboutSettingsTab: View {
                     .padding(.top, 6)
             }
 
-            Spacer(minLength: 36)
+            Spacer(minLength: 16)
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
