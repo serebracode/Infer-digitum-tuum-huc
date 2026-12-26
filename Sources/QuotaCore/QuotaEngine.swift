@@ -77,8 +77,11 @@ public final class QuotaEngine {
     private var adaptive = AdaptiveRefreshSchedule()
     private var adaptiveRefreshInProgress = false
     public static var providerIDs: [String] { ProviderID.allCases.map(\.rawValue) }
-    public init(enabledIDs: Set<String> = Set(providerIDs)) {
-        store = UsageStore(trackedProviderIDs: Set(enabledIDs.compactMap(ProviderID.init(rawValue:))))
+    public init(enabledIDs: Set<String> = Set(providerIDs), persistReadings: Bool = false) {
+        store = UsageStore(
+            trackedProviderIDs: Set(enabledIDs.compactMap(ProviderID.init(rawValue:))),
+            snapshotCache: persistReadings ? QuotaSnapshotCache(defaults: .standard) : nil
+        )
     }
     public func setEnabledIDs(_ ids: Set<String>) {
         store.setTrackedProviders(Set(ids.compactMap(ProviderID.init(rawValue:))))
@@ -117,18 +120,28 @@ public final class QuotaEngine {
         endpointURL: String?
     ) throws {
         let engineID = displayID == QuotaPresentation.antigravityClaudeID ? "antigravity" : displayID
+        let oldKey = InferroCredentialStore.loadAPIKey(for: engineID)
+        let oldEndpoint = InferroCredentialStore.loadEndpointURL(for: engineID)
         if let apiKey {
             try InferroCredentialStore.saveAPIKey(apiKey, for: engineID)
         }
         InferroCredentialStore.saveEndpointURL(endpointURL, for: engineID)
         if let id = ProviderID(rawValue: engineID) {
             adaptive.credentialsChanged(id, state: store.states[id])
+            if oldKey != InferroCredentialStore.loadAPIKey(for: engineID)
+                || oldEndpoint != InferroCredentialStore.loadEndpointURL(for: engineID) {
+                store.invalidateReading(for: id)
+            }
         }
     }
     public func clearManualCredentials(for displayID: String) {
         let engineID = displayID == QuotaPresentation.antigravityClaudeID ? "antigravity" : displayID
         InferroCredentialStore.deleteAPIKey(for: engineID)
         InferroCredentialStore.saveEndpointURL(nil, for: engineID)
+        if let id = ProviderID(rawValue: engineID) {
+            adaptive.credentialsChanged(id, state: store.states[id])
+            store.invalidateReading(for: id)
+        }
     }
     /// Performs a read-only probe of a single provider without permanently changing enabled providers.
     public func probeProvider(_ displayID: String) async -> ConnectionReading? {

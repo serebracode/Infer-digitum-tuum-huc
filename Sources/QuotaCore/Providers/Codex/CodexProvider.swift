@@ -36,6 +36,9 @@ actor CodexProvider: UsageProvider {
                 return try await probe(candidate)
             } catch let failure as ProviderFailure where failure.kind == .authentication {
                 if failure.message == "Usage not available for API key." {
+                    if let fallback = authStore.loadFallbackAuth(), fallback.hasUsableAccessToken {
+                        return try await probe(fallback)
+                    }
                     throw failure
                 }
                 lastAuthenticationFailure = failure
@@ -45,11 +48,15 @@ actor CodexProvider: UsageProvider {
         if let keychain = authStore.loadKeychainAuth() {
             do {
                 return try await probe(keychain)
-            } catch let failure as ProviderFailure {
-                throw failure
+            } catch let failure as ProviderFailure where failure.kind == .authentication {
+                lastAuthenticationFailure = failure
             }
         }
 
+        // Do not change accounts to evade rate limits or transient failures.
+        if let fallback = authStore.loadFallbackAuth(), fallback.hasUsableAccessToken {
+            return try await probe(fallback)
+        }
         throw lastAuthenticationFailure ?? ProviderFailure(
             .authentication,
             "Not logged in. Run `codex` to authenticate."

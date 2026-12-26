@@ -63,6 +63,29 @@ struct ClaudeAuthStore: Sendable {
         if let file = loadFileCredentials() {
             candidates.append(file)
         }
+        candidates.append(contentsOf: loadFallbackCandidates())
+        return candidates
+    }
+
+    // Only the scoped profile's own Keychain item and file are read here.
+    // Never fall back to the main Keychain item under a different identity.
+    func loadFallbackCandidates() -> [ClaudeCredentialState] {
+        let directory = NSHomeDirectory() + "/Library/Application Support/Inferro/Profiles/Claude"
+        guard files.exists(directory) else { return [] }
+        let service = "Claude Code-credentials-" + ProviderParsing.shortSHA256(directory.precomposedStringWithCanonicalMapping)
+        var candidates: [ClaudeCredentialState] = []
+        if let value = try? keychain.readGenericPasswordForCurrentUser(service: service),
+           let state = credentialState(value, source: .keychainCurrentUser(service: service)) {
+            candidates.append(state)
+        } else if let value = try? keychain.readGenericPassword(service: service),
+                  let state = credentialState(value, source: .keychainLegacy(service: service)) {
+            candidates.append(state)
+        }
+        let path = directory + "/.credentials.json"
+        if files.exists(path), let value = try? files.readText(path),
+           let state = credentialState(value, source: .file) {
+            candidates.append(state)
+        }
         return candidates
     }
 

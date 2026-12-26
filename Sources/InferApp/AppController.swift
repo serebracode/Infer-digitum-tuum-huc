@@ -10,7 +10,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let notifications = NotificationService()
     private let updateChecker = UpdateChecker()
     private lazy var engine = QuotaEngine(
-        enabledIDs: settings.discoveryEngineProviderIDs
+        enabledIDs: settings.discoveryEngineProviderIDs,
+        persistReadings: true
     )
     private lazy var alertTracker = QuotaAlertTracker(state: settings.loadAlertState())
     private var refreshTask: Task<Void, Never>?

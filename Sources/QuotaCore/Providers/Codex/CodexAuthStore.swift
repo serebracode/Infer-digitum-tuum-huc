@@ -65,6 +65,10 @@ struct CodexAuthStore: Sendable {
         authPaths().compactMap(loadAuth(at:))
     }
 
+    func loadFallbackAuth() -> CodexAuthState? {
+        loadAuth(at: NSHomeDirectory() + "/Library/Application Support/Inferro/Profiles/Codex/auth.json")
+    }
+
     func loadKeychainAuth() -> CodexAuthState? {
         guard
             let text = try? keychain.readGenericPassword(service: Self.keychainService),

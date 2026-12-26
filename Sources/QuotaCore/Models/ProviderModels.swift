@@ -394,7 +394,7 @@ enum ProviderCatalog {
     }
 }
 
-struct QuotaWindow: Identifiable, Equatable, Sendable {
+struct QuotaWindow: Identifiable, Codable, Equatable, Sendable {
     let kind: QuotaKind
     let usedPercent: Double
     let resetsAt: Date?

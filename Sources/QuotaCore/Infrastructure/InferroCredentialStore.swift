@@ -148,6 +148,17 @@ public struct ProviderSetupSpec: Equatable, Sendable {
         self.cliCommandHint = cliCommandHint
     }
 
+    /// Optional isolated profile created by the provider's own login command.
+    public var fallbackSignInCommand: String? {
+        switch providerID {
+        case "codex":
+            return #"mkdir -p "$HOME/Library/Application Support/Inferro/Profiles/Codex" && CODEX_HOME="$HOME/Library/Application Support/Inferro/Profiles/Codex" codex -c 'cli_auth_credentials_store="file"' login"#
+        case "claude":
+            return #"mkdir -p "$HOME/Library/Application Support/Inferro/Profiles/Claude" && CLAUDE_CONFIG_DIR="$HOME/Library/Application Support/Inferro/Profiles/Claude" claude auth login"#
+        default: return nil
+        }
+    }
+
     public static func make(for displayID: String) -> ProviderSetupSpec {
         let engineID = displayID == QuotaPresentation.antigravityClaudeID ? "antigravity" : displayID
         switch engineID {

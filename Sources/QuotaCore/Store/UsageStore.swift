@@ -46,6 +46,7 @@ final class UsageStore {
     private(set) var lastSuccessfulRefreshAt: Date?
     private(set) var refreshInterval: RefreshIntervalOption
 
+    private let snapshotCache: QuotaSnapshotCache?
     private let providers: [any UsageProvider]
     private let availabilityChecker: any ProviderAvailabilityChecking
     private var cadenceTask: Task<Void, Never>?
@@ -69,14 +70,21 @@ final class UsageStore {
         availabilityChecker: any ProviderAvailabilityChecking =
             SystemProviderAvailabilityChecker(),
         refreshInterval: RefreshIntervalOption = .fiveMinutes,
-        trackedProviderIDs: Set<ProviderID> = Set(ProviderID.allCases)
+        trackedProviderIDs: Set<ProviderID> = Set(ProviderID.allCases),
+        snapshotCache: QuotaSnapshotCache? = nil
     ) {
         self.providers = providers
+        self.snapshotCache = snapshotCache
         self.availabilityChecker = availabilityChecker
         self.refreshInterval = refreshInterval
         self.trackedProviderIDs = trackedProviderIDs
-        states = Dictionary(uniqueKeysWithValues: ProviderID.allCases.map {
-            ($0, ProviderState(provider: $0))
+        states = Dictionary(uniqueKeysWithValues: ProviderID.allCases.map { id in
+            var state = ProviderState(provider: id)
+            if trackedProviderIDs.contains(id), let cached = snapshotCache?.load(id) {
+                state.snapshot = cached
+                state.failure = ProviderFailure(.transient, "Last reported quota; awaiting live verification.")
+            }
+            return (id, state)
         })
     }
 
@@ -99,6 +107,9 @@ final class UsageStore {
         trackedProviderIDs = providers
         for provider in ProviderID.allCases where !providers.contains(provider) {
             states[provider]?.isRefreshing = false
+            states[provider]?.snapshot = nil
+            states[provider]?.failure = nil
+            snapshotCache?.remove(provider)
         }
 
         guard cadenceTask != nil else { return }
@@ -312,8 +323,19 @@ final class UsageStore {
                 installedProviders.contains(provider)
             if !installedProviders.contains(provider) {
                 states[provider]?.isRefreshing = false
+                states[provider]?.snapshot = nil
+                snapshotCache?.remove(provider)
             }
         }
+    }
+
+    /// Discard data from the previous credential before another read.
+    func invalidateReading(for provider: ProviderID) {
+        cancelRefresh()
+        for id in ProviderID.allCases { states[id]?.isRefreshing = false }
+        states[provider]?.snapshot = nil
+        states[provider]?.failure = nil
+        snapshotCache?.remove(provider)
     }
 
     private func applyFetchResults(_ fetchResults: [FetchResult]) {
@@ -334,9 +356,11 @@ final class UsageStore {
                 state.snapshot = snapshot
                 state.failure = nil
                 successfulDates.append(snapshot.fetchedAt)
+                snapshotCache?.save(snapshot)
             case .failure(let failure):
                 if !failure.preservesLastGood {
                     state.snapshot = nil
+                    snapshotCache?.remove(fetchResult.provider)
                 }
                 state.failure = failure
             }

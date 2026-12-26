@@ -1,16 +1,12 @@
 # Provider contracts
 
-This document records the narrow external contract used by AI Usage. It is
+This document records the narrow external contract used by Inferro. It is
 intentionally limited to quota windows that can be fetched from credentials
 the supported tools already store locally.
 
-The reference implementation was OpenUsage `v0.7.6`, its local language-server
-discovery from `v0.7.16`, provider updates through commit
-`fdf7a234b76b6a71522880cc9ab5b38044471698`, and the Antigravity quota host
-order and client identity from commits
-`ee9815937de6d52ae490f2d8de2412fadc26916d` and
-`e1ffa5712d8aebcc310c598b8f6b7973ad724919`. These are undocumented provider
-endpoints and may change; fixture tests protect the currently known behavior.
+The original adapter reference was OpenUsage and the donor implementation
+listed in NOTICE. The undocumented quota endpoints may change; fixture tests
+protect the currently known behavior. Antigravity uses the official CLI only.
 
 ## Claude Code
 
@@ -70,7 +66,7 @@ never expires, and expired grants are not counted. `extra_usage` reports
 `used_credits` and `monthly_limit` in minor units of `currency` with
 `decimal_places` digits, defaulting to US cents.
 
-AI Usage never renews Claude's login. Renewing rotates the refresh token, which
+Inferro never renews Claude's login. Renewing rotates the refresh token, which
 retires the one Claude Code holds and logs Claude Code out, so the login is
 left to Claude Code. Past `expiresAt` (epoch milliseconds) the token is not
 sent, and a usage `401` or `403` turns the login down: the card keeps its last
@@ -168,7 +164,7 @@ causes at most one refresh and one retry.
 | Provider | Local credential source | First-party usage contract | Mapped metrics |
 | --- | --- | --- | --- |
 | Cursor | Cursor state SQLite database while its login is readable, then the Cursor CLI's `cursor-access-token` and `cursor-refresh-token` Keychain items | `api2.cursor.sh` DashboardService Connect RPCs | Total, Auto, API, personal on-demand spend |
-| Antigravity | Keychain service `gemini`, account `antigravity` | Google Cloud Code quota summary, then a running Antigravity app or `agy` CLI | Gemini session/weekly, Argon weekly, Claude session/weekly |
+| Antigravity | Existing official CLI login | Official `agy usage --json` | Gemini session/weekly, Argon weekly, Claude session/weekly |
 | GitHub Copilot | Copilot editor config, GitHub CLI config, then `gh:github.com` Keychain item | `api.github.com/copilot_internal/user` | Credits, Chat, Completions |
 | Devin | `~/.local/share/devin/credentials.toml`, then Devin state SQLite database | Codeium SeatManagement Connect RPC | Daily, Weekly |
 | Grok | `~/.grok/auth.json` | Grok CLI billing and settings APIs | Weekly |
@@ -177,13 +173,12 @@ causes at most one refresh and one retry.
 | Command Code | `COMMAND_CODE_API_KEY`, then `~/.commandcode/auth.json` | `api.commandcode.ai` `/alpha/whoami` and `/alpha/billing/credits`, the CLI's `/usage` endpoints | Session (five-hour), Weekly |
 | Token Harbor | `TOKENHARBOR_API_KEY`, `~/.tokenharbor/config.json`, then Claude Code `settings.json` pointed at Token Harbor | `GET https://tokenharbor.ai/api/cli/free-tier` (documented) | Weekly |
 
-Cursor, Antigravity, and Grok refresh expiring access tokens using the refresh
-credential already stored by the corresponding tool. Kiro does the same, but
-only with the client registration Kiro itself stored. Refreshed tokens are
-persisted only where necessary; Antigravity's derived access token is cached
-privately by AI Usage and bound to a hash of the current refresh credential,
-and an access token renewed from the Cursor CLI's login is kept in memory
-only, for as long as that refresh token is the stored one.
+Cursor and Grok refresh expiring access tokens using the refresh credential
+already stored by the corresponding tool. Kiro does the same, but only with
+the client registration Kiro itself stored. Antigravity's CLI manages its own
+login; Inferro does not handle Google OAuth credentials. A Cursor CLI access
+token renewed from its login is kept in memory only, while its refresh token
+is unchanged.
 
 Devin omits a zero `*QuotaRemainingPercent` in proto3 JSON, so a window with a
 reset time and no share is fully used. Grok answers `412` with "no personal
@@ -200,7 +195,7 @@ The editor keeps its login in `cursorAuth/accessToken` and
 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`. Cursor
 3.27 and later seal both values: `cursor-safe-storage:v1:` followed by
 ciphertext from Electron's safe storage, whose key is the `Cursor Safe Storage`
-Keychain item that only trusts Cursor. AI Usage does not open that item or
+Keychain item that only trusts Cursor. Inferro does not open that item or
 decrypt the values. A sealed login is recognized by its prefix, is never used
 as a token or sent in a request, and nothing is written back beside it.
 
@@ -208,7 +203,7 @@ The Cursor CLI keeps its own login in the `cursor-access-token` and
 `cursor-refresh-token` Keychain items after `agent login`. It is used when the
 editor's login is sealed or absent and, as before, when the editor is signed
 in to a free account and the CLI to a different one. Those items are only
-read: when the CLI's access token has expired, AI Usage renews one with the
+read: when the CLI's access token has expired, Inferro renews one with the
 CLI's refresh token and keeps it in memory. Cursor's answer carries no new
 refresh token, so there is nothing to write back.
 With a sealed editor login and no CLI login, the card asks for `agent login`.
@@ -226,7 +221,7 @@ secrets are never sent in a refresh. When no token file exists, `KIRO_API_KEY`
 is read through `LoginShellEnvironment` and used directly as the bearer token.
 Kiro documents that variable, and that it may be unset to sign out, in the
 CLI's bundled `features/api-key-authentication` guide (`kiro-cli login --help`,
-`kiro-cli logout`). AI Usage never asks for credentials.
+`kiro-cli logout`). Inferro never asks for credentials.
 
 `GET https://q.<region>.amazonaws.com/getUsageLimits?origin=AI_EDITOR&resourceType=AGENTIC_REQUEST`
 returns a `usageBreakdownList`. A `CREDIT` entry with a `usageLimit` is
@@ -256,61 +251,21 @@ renew. A `429` honors `Retry-After`.
 
 ### Antigravity
 
-Cloud Code requests use the Antigravity hub client's own identity:
-`User-Agent: antigravity/hub/2.24.0 (aidev_client; os_type=darwin; arch=arm64)`
-(`amd64` on Intel). Google answers by identity: other User-Agents get the quota
-summary without the Gemini group and `loadCodeAssist` without `paidTier`, and
-the IDE identity (`antigravity/2.24.0`) gets it without the Argon group.
+Inferro uses only the official Antigravity CLI, version 1.5.22 or later:
+`agy --log-file /dev/null usage --json`. The user signs in with `agy login`.
+The CLI manages its own credentials. Inferro neither extracts Google OAuth
+credentials nor interrogates IDE processes or private Cloud Code endpoints.
 
-1. `POST /v1internal:loadCodeAssist` with
-   `{"metadata":{"ideType":"ANTIGRAVITY","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}}`,
-   read at most hourly from `cloudcode-pa.googleapis.com`, then
-   `daily-cloudcode-pa.googleapis.com`, supplies the plan (`paidTier.id`
-   `g1-pro-tier`, `g1-ultra-tier`, or `g1-ultra-lite-tier`, then the tier
-   name) and `cloudaicompanionProject`.
-2. `POST /v1internal:retrieveUserQuotaSummary` with `{"project": …}` goes to
-   `daily-cloudcode-pa.googleapis.com` first, then `cloudcode-pa.googleapis.com`
-   unless the daily host already returned all four shared pools. The daily
-   host holds the counters the Antigravity tools show. Production can answer
-   for the same account with every window untouched (`remainingFraction: 1`
-   and a `resetTime` one whole window away), so it only supplies the pools the
-   daily host leaves out or declines to share. Buckets are merged by id, first
-   answer winning. When the daily host cannot be reached or answers `408`,
-   `429`, or a server error, production is not asked in its place: the read
-   fails as temporary and the last reading stays.
-
-`gemini-5h`, `gemini-weekly`, `3p-5h`, and `3p-weekly` map to Session, Weekly,
-Claude, and Claude Weekly. Argon Weekly is the single enabled weekly bucket of
-the `Gemini 4 Argon` group, or a `gemini-argon-wtu-weekly` bucket. A bucket
-without a usable `remainingFraction` is dropped rather than shown as 0% or 100%.
-`fetchAvailableModels` is not used: it reports `remainingFraction: 1` for every
-model even when the weekly quota is nearly gone.
-
-A `401` renews the Google token once. A `403` means Google does not share quota
-for this account (such as `PERMISSION_DENIED` #3501 on Starter accounts); it is
-not a sign-out, so the last reading stays visible while AI Usage asks a running
-Antigravity tool instead. That fallback finds the Antigravity app's
-`language_server` (by its `--ide_name` or `--app_data_dir` flag, or its app
-bundle path) or the `agy` CLI, reads only those processes' own listening ports
-with `lsof -a -p`, and calls `RetrieveUserQuotaSummary` on `127.0.0.1` with the
-tool's CSRF token. The app passes its token as `--csrf_token`; `agy` hands it to
-the processes it starts as `ANTIGRAVITY_CSRF_TOKEN`. The loopback listener's
-self-signed certificate is trusted only for `127.0.0.1`.
-
-When Cloud Code and loopback both fail (for example, when the Keychain login is
-absent or expired, or when Cloud Code denies quota while Antigravity is closed)
-and Cloud Code was not rate-limited, AI Usage falls back to
-`agy --log-file /dev/null usage --json` if `agy` 1.5.22 or later is installed
-(at `~/.local/bin/agy` or in `PATH`). Only reports with `status: "SUCCESS"`,
-`command.name: "usage"`, zero model turns, and at least one usable bucket are
-accepted; any plan already learned from `loadCodeAssist` is kept. A signed-out
-CLI still reports the authentication failure, while a transient or unusable CLI
-report preserves the last reading when the Keychain login is absent.
+Only successful usage reports, with zero model turns and usable quota windows,
+are accepted. Gemini and third-party (Claude / GPT) pools remain distinct;
+Argon Weekly is shown only when reported. One invocation reads both display
+rows. CLI errors are mapped to authentication or transient failures as
+appropriate; missing quota is never invented.
 
 ### Z.ai
 
-AI Usage never asks for a Z.ai key. It reuses the first GLM Coding Plan key it
-finds: `ZAI_API_KEY`; Claude Code `settings.json` whose
+Inferro first checks a manually configured key in its own Keychain item, if supplied.
+Otherwise it reuses the first GLM Coding Plan key it finds: `ZAI_API_KEY`; Claude Code `settings.json` whose
 `env.ANTHROPIC_BASE_URL` points at `api.z.ai` or `open.bigmodel.cn`, with
 `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_API_KEY`; or OpenCode's
 `~/.local/share/opencode/auth.json` entries `zai-coding-plan`, `zai`,
@@ -338,7 +293,7 @@ asks for `cmd login` again.
 ### Token Harbor
 
 Token Harbor has no app to detect: it counts as installed while a key exists.
-AI Usage reuses `TOKENHARBOR_API_KEY`, the `key` that `tokenharbor connect`
+Inferro reuses `TOKENHARBOR_API_KEY`, the `key` that `tokenharbor connect`
 saved in `~/.tokenharbor/config.json`, or the `ANTHROPIC_AUTH_TOKEN` of a Claude
 Code `settings.json` whose `ANTHROPIC_BASE_URL` points at `tokenharbor.ai`. The
 key is sent only to the documented allowance endpoint
@@ -349,14 +304,14 @@ asks to verify the account's email.
 
 OpenCode is intentionally not included: its current limits require scanning
 local usage databases and are machine-local estimates, which conflicts with
-AI Usage's no-background-log-scanning design. OpenRouter is also excluded
+Inferro's no-background-log-scanning design. OpenRouter is also excluded
 because it requires users to add an API key instead of reusing a local agent
 login.
 
 ## Persistence and failure policy
 
 Rotated credentials are persisted only to the source from which they were
-loaded. Claude's login is never written: AI Usage only reads it. Codex compares
+loaded. Claude's login is never written: Inferro only reads it. Codex compares
 the exact source before writing. This prevents an in-flight refresh from
 overwriting a new CLI login.
 
@@ -365,6 +320,20 @@ Claude login waiting for Claude Code to renew it, and invalid response shapes
 preserve the last-good in-memory snapshot and mark it stale. Authentication and storage failures clear that provider's snapshot.
 Every `Retry-After` is honored for at most an hour.
 
-Snapshots live in memory. Only with Share with other apps on is the latest
-reading also written to a file, without credentials; see
-[sharing.md](sharing.md).
+The GUI caches only reported quota windows and their original fetch timestamp
+locally for up to 24 hours. Every restored reading is stale until a successful
+live fetch. No secrets, raw payloads, account IDs, billing details or reset
+grants are cached. Authentication/storage failures and explicit credential
+changes clear the applicable cache. No automatic reset to 0% or 100% occurs.
+
+## Optional independent CLI profiles
+
+Codex and Claude can be signed in through a separate official CLI profile
+under `~/Library/Application Support/Inferro/Profiles/`. The commands are
+shown in Settings. Sign in to the same subscription as the primary login.
+Ordinary local credentials have precedence; the separate profile is tried
+only after missing or rejected authentication, never on a rate limit or
+network failure. Codex renews its isolated file login through its existing
+refresh mechanism. Claude's CLI still owns renewal; rerun the separate login
+command if it expires. No borrowed OAuth client registration or new
+inference scope is introduced.

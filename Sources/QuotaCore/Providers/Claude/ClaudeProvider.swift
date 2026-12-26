@@ -125,6 +125,11 @@ actor ClaudeProvider: UsageProvider {
             throw ProviderFailure(.authentication, "Claude token is missing. Run `claude` to log in.")
         }
 
+        // Never carry reset-grant inventory from a different login.
+        if fingerprint != activeCredentialFingerprint {
+            resetGrants = nil
+            resetGrantsCheckedAt = nil
+        }
         var readsResetGrants = resetGrantsCheckedAt.map {
             now.timeIntervalSince($0) >= Self.resetGrantsInterval
         } ?? true

@@ -869,6 +869,16 @@ private struct ProviderDetailView: View {
                                     .textSelection(.enabled)
                             }
                         }
+                        if let cmd = spec.fallbackSignInCommand {
+                            LabeledContent(L10n.t("Separate fallback login", "Резервный отдельный вход", lang: language)) {
+                                Text(cmd)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                            }
+                            Text(L10n.t("Optional: run in Terminal and sign in to the same subscription. Inferro uses this profile only when the usual login is unavailable. Renew Claude here if it expires.", "Необязательно: выполните в Терминале и войдите в ту же подписку. Inferro использует профиль, только если обычный вход недоступен. При истечении входа Claude повторите команду.", lang: language))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
