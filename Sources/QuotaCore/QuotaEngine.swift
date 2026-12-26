@@ -74,6 +74,8 @@ public struct ConnectionReading: Codable, Equatable, Sendable, Identifiable {
 @MainActor
 public final class QuotaEngine {
     private let store: UsageStore
+    private var adaptive = AdaptiveRefreshSchedule()
+    private var adaptiveRefreshInProgress = false
     public static var providerIDs: [String] { ProviderID.allCases.map(\.rawValue) }
     public init(enabledIDs: Set<String> = Set(providerIDs)) {
         store = UsageStore(trackedProviderIDs: Set(enabledIDs.compactMap(ProviderID.init(rawValue:))))
@@ -84,6 +86,27 @@ public final class QuotaEngine {
     public func refresh() async -> [ConnectionReading] {
         await store.refresh()
         return readings
+    }
+    /// The app uses one schedule for each real provider, including both Antigravity pools.
+    public func refreshDue(interactive: Bool = false) async -> [ConnectionReading] {
+        guard !adaptiveRefreshInProgress else { return readings }
+        let due = adaptive.due(store.trackedProviderIDs, now: Date(), interactive: interactive)
+        guard !due.isEmpty else { return readings }
+        adaptiveRefreshInProgress = true
+        defer { adaptiveRefreshInProgress = false }
+        let previous = store.states
+        await store.refresh(providerIDs: due)
+        let now = Date()
+        for id in due {
+            adaptive.record(id, before: previous[id]?.snapshot, after: store.states[id], now: now)
+        }
+        return readings
+    }
+    public var nextAdaptiveRefreshDelay: TimeInterval {
+        adaptiveRefreshInProgress ? 10 : adaptive.delay(store.trackedProviderIDs, now: Date())
+    }
+    public func hasDueRefresh(interactive: Bool = false) -> Bool {
+        !adaptive.due(store.trackedProviderIDs, now: Date(), interactive: interactive).isEmpty
     }
     public func setupSpec(for displayID: String) -> ProviderSetupSpec {
         ProviderSetupSpec.make(for: displayID)
@@ -98,6 +121,9 @@ public final class QuotaEngine {
             try InferroCredentialStore.saveAPIKey(apiKey, for: engineID)
         }
         InferroCredentialStore.saveEndpointURL(endpointURL, for: engineID)
+        if let id = ProviderID(rawValue: engineID) {
+            adaptive.credentialsChanged(id, state: store.states[id])
+        }
     }
     public func clearManualCredentials(for displayID: String) {
         let engineID = displayID == QuotaPresentation.antigravityClaudeID ? "antigravity" : displayID
@@ -108,6 +134,13 @@ public final class QuotaEngine {
     public func probeProvider(_ displayID: String) async -> ConnectionReading? {
         let engineID = displayID == QuotaPresentation.antigravityClaudeID ? "antigravity" : displayID
         guard let providerID = ProviderID(rawValue: engineID) else { return nil }
+        guard !adaptiveRefreshInProgress,
+              adaptive.due([providerID], now: Date(), interactive: true).contains(providerID) else {
+            return QuotaPresentation.expandedReadings(from: readings).first { $0.id == displayID }
+        }
+        adaptiveRefreshInProgress = true
+        defer { adaptiveRefreshInProgress = false }
+        let previousState = store.states[providerID]?.snapshot
         let previous = store.trackedProviderIDs
         let temporarilyAdded = !previous.contains(providerID)
         if temporarilyAdded {
@@ -116,6 +149,7 @@ public final class QuotaEngine {
             store.setTrackedProviders(expanded)
         }
         await store.refresh(providerIDs: [providerID])
+        adaptive.record(providerID, before: previousState, after: store.states[providerID], now: Date())
         let probedRows = QuotaPresentation.expandedReadings(from: readings)
         let match = probedRows.first(where: { $0.id == displayID })
             ?? readings.first(where: { $0.id == engineID })

@@ -8,7 +8,8 @@ The package defines two Swift 6 targets (`Package.swift`, `.macOS(.v14)`):
 
 ### `QuotaCore` (library, no AppKit/SwiftUI dependency)
 - `QuotaEngine` (`@MainActor`) — public facade returning UI-neutral `ConnectionReading` and `QuotaReading` values (no credentials, raw HTTP bodies, or secret logs). Connection states (`connected`, `notDetected`, `signInRequired`, `stale`, `error`, `waiting`, `refreshing`, `disabled`) are strictly separated; last successful fetch timestamp is never mixed with errors.
-- `UsageStore` — refresh scheduling, concurrent refresh deduplication, retention of last confirmed snapshots.
+- `UsageStore` — concurrent refresh deduplication and retention of last confirmed snapshots.
+- `AdaptiveRefreshSchedule` — independent deadlines for each real provider, shared between both Antigravity display rows. Codex, Antigravity and Z.ai use a conservative 120-second floor when consumption changes or remaining quota falls below 20%; otherwise 300 seconds. Claude Code preserves the existing 900-second minimum. Other providers use at least 300 seconds. The menu may advance an idle deadline only to the same floor. Failed requests use exponential backoff and honor provider retry deadlines; missing providers are rediscovered after 900 seconds. These are client-side defaults, not asserted upstream rate limits.
 - `QuotaPresentation` — pure presentation projection (`dual`, `single`, `warning`, `loading`), pure horizontal layout math (`MenuBarStripLayout`), and hover transition logic (`MenuBarExpansionLogic`).
 - `QuotaAlertTracker` — tracks 5-hour (`.session`) and weekly (`.weekly`) thresholds (default ≤ 20% remaining and `0%`), deduplicates per reset cycle, ignores `stale`/error states.
 - `Infrastructure/HTTPClient.swift` — single shared stateless `URLSession` (`.ephemeral`, `urlCache = nil`, `httpCookieStorage = nil`, `httpShouldSetCookies = false`) across all providers.

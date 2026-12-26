@@ -15,8 +15,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var alertTracker = QuotaAlertTracker(state: settings.loadAlertState())
     private var refreshTask: Task<Void, Never>?
     private var timer: Timer?
-    private var scheduledInterval: TimeInterval = 0
-    private var dirty = false
     private var notificationsDenied = false
     private var latestUpdateResult: UpdateCheckResult?
     private var isCheckingUpdates = false
@@ -30,7 +28,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         refreshNotificationPermissionStatus()
         render(engine.readings)
-        scheduleRefreshTimer()
         refreshAction()
         if UpdateChecker.shouldRunAutomaticCheck(
             enabled: settings.automaticUpdatesEnabled,
@@ -48,15 +45,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         indicator.invalidate()
     }
 
-    @objc func refreshAction() {
-        guard refreshTask == nil else {
-            dirty = true
+    private func refreshAction(interactive: Bool = false) {
+        guard refreshTask == nil else { return }
+        guard engine.hasDueRefresh(interactive: interactive) else {
+            scheduleRefreshTimer()
             return
         }
-        render(engine.readings, isRefreshing: true)
+        timer?.invalidate()
         refreshTask = Task { [weak self] in
             guard let self else { return }
-            let rows = await engine.refresh()
+            let rows = await engine.refreshDue(interactive: interactive)
             guard !Task.isCancelled else { return }
             let expanded = QuotaPresentation.expandedReadings(from: rows)
             settings.syncDetectedProviders(from: expanded)
@@ -72,10 +70,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     await self?.checkForUpdates(isAutomatic: true)
                 }
             }
-            if dirty {
-                dirty = false
-                refreshAction()
-            }
+            scheduleRefreshTimer()
         }
     }
 
@@ -172,6 +167,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         quotaMenu.prepareForOpen()
         indicator.setMenuOpen(true)
+        // The menu opens immediately with the cached rows; refresh only eligible providers.
+        refreshAction(interactive: true)
     }
 
     func menuDidClose(_ menu: NSMenu) {
@@ -180,13 +177,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func scheduleRefreshTimer() {
-        let interval = settings.refreshCadence.timeInterval
-        guard timer == nil || scheduledInterval != interval else { return }
         timer?.invalidate()
-        scheduledInterval = interval
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+        let next = Timer(timeInterval: engine.nextAdaptiveRefreshDelay, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.refreshAction() }
         }
+        next.tolerance = 1
+        RunLoop.main.add(next, forMode: .common)
+        timer = next
     }
 
     private func render(_ rows: [ConnectionReading], isRefreshing: Bool? = nil) {

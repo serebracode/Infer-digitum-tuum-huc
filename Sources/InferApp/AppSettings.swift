@@ -2,27 +2,6 @@ import Foundation
 import QuotaCore
 import ServiceManagement
 
-/// Refresh cadence options for background quota polling.
-enum RefreshCadence: Int, CaseIterable, Codable, Identifiable, Sendable {
-    case fiveMinutes = 300
-    case tenMinutes = 600
-    case fifteenMinutes = 900
-    case thirtyMinutes = 1800
-
-    var id: Int { rawValue }
-
-    var title: String {
-        switch self {
-        case .fiveMinutes: "5 min"
-        case .tenMinutes: "10 min"
-        case .fifteenMinutes: "15 min"
-        case .thirtyMinutes: "30 min"
-        }
-    }
-
-    var timeInterval: TimeInterval { TimeInterval(rawValue) }
-}
-
 /// Persistent UI settings stored in the app's own UserDefaults domain.
 @MainActor
 final class InferSettingsStore: ObservableObject {
@@ -34,7 +13,6 @@ final class InferSettingsStore: ObservableObject {
         static let showPercentSign = "showPercentSign.v1"
         static let language = "appLanguage.v1"
         static let menuBarDisplayMode = "menuBarDisplayMode.v1"
-        static let refreshCadence = "refreshCadence.v1"
         static let alertSettings = "quotaAlertSettings.v1"
         static let alertState = "quotaAlertState.v1"
         static let antigravityClaudeSeeded = "antigravityClaudeSeeded.v1"
@@ -92,12 +70,6 @@ final class InferSettingsStore: ObservableObject {
     @Published var menuBarDisplayMode: MenuBarDisplayMode {
         didSet {
             defaults.set(menuBarDisplayMode.rawValue, forKey: Key.menuBarDisplayMode)
-        }
-    }
-
-    @Published var refreshCadence: RefreshCadence {
-        didSet {
-            defaults.set(refreshCadence.rawValue, forKey: Key.refreshCadence)
         }
     }
 
@@ -252,8 +224,6 @@ final class InferSettingsStore: ObservableObject {
             .flatMap(AppLanguage.init(rawValue:)) ?? .en
         self.menuBarDisplayMode = defaults.string(forKey: Key.menuBarDisplayMode)
             .flatMap(MenuBarDisplayMode.init(rawValue:)) ?? .alwaysExpanded
-        self.refreshCadence = (defaults.object(forKey: Key.refreshCadence) as? Int)
-            .flatMap(RefreshCadence.init(rawValue:)) ?? .fiveMinutes
         self.alertSettings = Self.load(
             QuotaAlertSettings.self,
             forKey: Key.alertSettings,

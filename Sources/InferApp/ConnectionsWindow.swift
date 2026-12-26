@@ -352,22 +352,6 @@ private struct GeneralSettingsTab: View {
             }
 
             Section(L10n.t("Refresh & Startup", "Обновление и запуск", lang: lang)) {
-                Picker(
-                    L10n.t("Auto-refresh", "Автообновление", lang: lang),
-                    selection: Binding(
-                        get: { settings.refreshCadence },
-                        set: { newValue in
-                            settings.refreshCadence = newValue
-                            onChanged(false)
-                        }
-                    )
-                ) {
-                    ForEach(RefreshCadence.allCases) { option in
-                        Text(L10n.cadenceTitle(option, lang: lang)).tag(option)
-                    }
-                }
-                .pickerStyle(.menu)
-
                 Toggle(
                     L10n.t("Launch at login", "Запускать при входе в macOS", lang: lang),
                     isOn: Binding(

@@ -41,15 +41,6 @@ enum L10n {
         }
     }
 
-    static func cadenceTitle(_ cadence: RefreshCadence, lang: AppLanguage) -> String {
-        switch cadence {
-        case .fiveMinutes: t("5 min", "5 мин", lang: lang)
-        case .tenMinutes: t("10 min", "10 мин", lang: lang)
-        case .fifteenMinutes: t("15 min", "15 мин", lang: lang)
-        case .thirtyMinutes: t("30 min", "30 мин", lang: lang)
-        }
-    }
-
     static func connectionStatus(_ connection: String, plan: String?, lang: AppLanguage) -> String {
         switch connection {
         case "connected":
@@ -92,8 +83,8 @@ enum L10n {
             )
         case "antigravity.claude":
             return t(
-                "Uses the built-in Claude pool reported by Antigravity (`agy usage --json`). Sign in via `agy login`.",
-                "Использует встроенный пул Claude из Antigravity (`agy usage --json`). Авторизация через `agy login`.",
+                "Uses the built-in Claude and GPT pool reported by Antigravity (`agy usage --json`). Sign in via `agy login`.",
+                "Использует встроенный пул Claude и GPT из Antigravity (`agy usage --json`). Авторизация через `agy login`.",
                 lang: lang
             )
         case "zai":

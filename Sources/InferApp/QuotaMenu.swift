@@ -133,6 +133,13 @@ final class QuotaMenu {
             rowHeight: rowHeight,
             openedAt: Date()
         )
+        let tooltip = items.map { item in
+            let time = item.fetchedAt.map { Self.formatTimestamp($0, language: language) } ?? "—"
+            let status = item.stale ? " · " + L10n.t("stale", "устарело", lang: language) : ""
+            return "\(item.name): \(time)\(status)"
+        }.joined(separator: "\n")
+        menuItem.toolTip = tooltip
+        view.toolTip = tooltip
         menuItem.view = view
         return menuItem
     }
@@ -303,6 +310,11 @@ private final class DropdownProvidersCardNSView: NSView {
             .font: Self.valueFont,
             .foregroundColor: primaryColor
         ]
+        func attributes(for metric: QuotaMetricValue) -> [NSAttributedString.Key: Any] {
+            var attrs = valueAttrs
+            if metric.isExhausted { attrs[.foregroundColor] = NSColor.systemOrange }
+            return attrs
+        }
         let unitAttrs: [NSAttributedString.Key: Any] = [
             .font: Self.unitFont,
             .foregroundColor: secondaryColor
@@ -351,7 +363,7 @@ private final class DropdownProvidersCardNSView: NSView {
                         unit: shortUnit(for: session.periodLabel ?? "5h"),
                         rightEdge: col1Right,
                         lineTopY: lineTopY,
-                        valueAttrs: valueAttrs,
+                        valueAttrs: attributes(for: session),
                         unitAttrs: unitAttrs
                     )
                 }
@@ -370,7 +382,7 @@ private final class DropdownProvidersCardNSView: NSView {
                         unit: shortUnit(for: weekly.periodLabel ?? "Weekly"),
                         rightEdge: col2Right,
                         lineTopY: lineTopY,
-                        valueAttrs: valueAttrs,
+                        valueAttrs: attributes(for: weekly),
                         unitAttrs: unitAttrs
                     )
                 }
@@ -395,7 +407,7 @@ private final class DropdownProvidersCardNSView: NSView {
                             unit: unit,
                             rightEdge: col1Right,
                             lineTopY: lineTopY,
-                            valueAttrs: valueAttrs,
+                            valueAttrs: attributes(for: metric),
                             unitAttrs: unitAttrs
                         )
                     }
@@ -415,7 +427,7 @@ private final class DropdownProvidersCardNSView: NSView {
                             unit: unit,
                             rightEdge: col2Right,
                             lineTopY: lineTopY,
-                            valueAttrs: valueAttrs,
+                            valueAttrs: attributes(for: metric),
                             unitAttrs: unitAttrs
                         )
                     }

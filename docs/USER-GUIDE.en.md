@@ -45,7 +45,7 @@ Clicking the menu bar item opens the full list of tracked providers:
 ### Providers
 - On first launch, Inferro auto-detects installed local services and adds only those found on your Mac.
 - Drag-and-drop rows or use the up/down arrows to change the display order for both the dropdown menu and the menu bar strip.
-- When Antigravity reports its built-in Claude pool, it appears as a separate **Claude Antigravity** entry with independent visibility and ordering.
+- When Antigravity reports its built-in Claude / GPT pool, it appears as a separate **Claude / GPT Antigravity** entry with independent visibility and ordering.
 - **In menu bar («В строке»)** toggles the compact block in the menu bar.
 - Use **`+ Add…`** to add other supported services, or **`−`** on a row to remove a provider from tracking and the menu bar.
 
@@ -58,7 +58,7 @@ Clicking the menu bar item opens the full list of tracked providers:
 ### General
 - **Menu bar mode:** Always expanded or Compact (hover).
 - **Quota value mode:** Remaining `%` (default) or Used `%`.
-- **Auto-refresh cadence:** `5`, `10`, `15`, or `30` minutes (`5` min default).
+- **Auto-refresh:** automatic, per provider; the menu requests fresh data only when eligible. Active or near-limit Codex, Antigravity and Z.ai readings use a conservative 2-minute minimum; idle readings use 5 minutes. Claude Code retains its 15-minute minimum. Errors and rate limits increase the delay; stale data is marked.
 - **Launch at login:** optional `SMAppService` toggle, available only when running from `Inferro.app` (disabled by default).
 
 ## Privacy and Scope
