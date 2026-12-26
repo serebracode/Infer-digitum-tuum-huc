@@ -352,11 +352,6 @@ private final class MenuBarStripNSView: NSView {
             .font: Self.singleFont,
             .foregroundColor: primaryColor
         ]
-        func attributes(_ attrs: [NSAttributedString.Key: Any], for metric: QuotaMetricValue) -> [NSAttributedString.Key: Any] {
-            var result = attrs
-            if metric.isExhausted { result[.foregroundColor] = NSColor.systemOrange }
-            return result
-        }
         let loadingAttrs: [NSAttributedString.Key: Any] = [
             .font: Self.loadingFont,
             .foregroundColor: secondaryColor
@@ -389,17 +384,17 @@ private final class MenuBarStripNSView: NSView {
                 let startY = floor((bounds.height - totalHeight) / 2.0)
 
                 // Left-aligned stacked tabular figures (5-hour top, weekly bottom).
-                topValue.draw(at: NSPoint(x: metricX, y: startY), withAttributes: attributes(dualAttrs, for: session))
+                topValue.draw(at: NSPoint(x: metricX, y: startY), withAttributes: dualAttrs)
                 bottomValue.draw(
                     at: NSPoint(x: metricX, y: startY + topSize.height + lineGap),
-                    withAttributes: attributes(dualAttrs, for: weekly)
+                    withAttributes: dualAttrs
                 )
 
             case let .single(metric):
                 let valueText = metric.formattedValue(showPercentSign: showPercentSign) as NSString
                 let valueSize = valueText.size(withAttributes: singleAttrs)
                 let valueY = floor((bounds.height - valueSize.height) / 2.0)
-                valueText.draw(at: NSPoint(x: metricX, y: valueY), withAttributes: attributes(singleAttrs, for: metric))
+                valueText.draw(at: NSPoint(x: metricX, y: valueY), withAttributes: singleAttrs)
 
             case .warning:
                 let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua

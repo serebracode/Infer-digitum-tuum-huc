@@ -8,6 +8,9 @@ private enum SettingsTab: String, CaseIterable {
     case providers
     case about
 
+    var contentHeight: CGFloat { self == .general ? 520 : 590 }
+    var minimumContentHeight: CGFloat { self == .general ? 510 : 580 }
+
     var toolbarIdentifier: NSToolbarItem.Identifier {
         NSToolbarItem.Identifier("inferro.settings.\(rawValue)")
     }
@@ -81,8 +84,6 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
             let hosting = NSHostingController(rootView: root)
             let w = NSWindow(contentViewController: hosting)
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            w.setContentSize(NSSize(width: 500, height: 590))
-            w.minSize = NSSize(width: 480, height: 580)
             w.isReleasedWhenClosed = false
             w.delegate = self
             w.toolbarStyle = .preference
@@ -93,6 +94,8 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
             tb.allowsUserCustomization = false
             tb.selectedItemIdentifier = vm.selectedTab.toolbarIdentifier
             w.toolbar = tb
+            w.contentMinSize = NSSize(width: 480, height: vm.selectedTab.minimumContentHeight)
+            w.setContentSize(NSSize(width: 500, height: vm.selectedTab.contentHeight))
 
             w.center()
             toolbar = tb
@@ -178,8 +181,17 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
               let tab = SettingsTab.allCases.first(where: { $0.toolbarIdentifier == sender.itemIdentifier }) else {
             return
         }
+        guard viewModel.selectedTab != tab else { return }
+        let oldFrame = window?.frame
         viewModel.selectedTab = tab
         lastSelectedTab = tab
+        if let window, let oldFrame {
+            window.contentMinSize = NSSize(width: 480, height: tab.minimumContentHeight)
+            let width = window.contentRect(forFrameRect: oldFrame).width
+            var frame = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: width, height: tab.contentHeight))
+            frame.origin = NSPoint(x: oldFrame.minX, y: oldFrame.maxY - frame.height)
+            window.setFrame(frame, display: true)
+        }
         syncWindowChrome()
     }
 }
@@ -261,7 +273,9 @@ private struct SettingsRootView: View {
                     AboutSettingsTab(language: settings.language)
                 }
             }
-            .frame(minWidth: 480, idealWidth: 500, minHeight: 580, idealHeight: 590)
+            .frame(minWidth: 480, idealWidth: 500,
+                   minHeight: model.selectedTab.minimumContentHeight,
+                   idealHeight: model.selectedTab.contentHeight)
         } else {
             EmptyView()
         }

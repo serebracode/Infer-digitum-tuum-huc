@@ -310,11 +310,6 @@ private final class DropdownProvidersCardNSView: NSView {
             .font: Self.valueFont,
             .foregroundColor: primaryColor
         ]
-        func attributes(for metric: QuotaMetricValue) -> [NSAttributedString.Key: Any] {
-            var attrs = valueAttrs
-            if metric.isExhausted { attrs[.foregroundColor] = NSColor.systemOrange }
-            return attrs
-        }
         let unitAttrs: [NSAttributedString.Key: Any] = [
             .font: Self.unitFont,
             .foregroundColor: secondaryColor
@@ -363,7 +358,7 @@ private final class DropdownProvidersCardNSView: NSView {
                         unit: shortUnit(for: session.periodLabel ?? "5h"),
                         rightEdge: col1Right,
                         lineTopY: lineTopY,
-                        valueAttrs: attributes(for: session),
+                        valueAttrs: valueAttrs,
                         unitAttrs: unitAttrs
                     )
                 }
@@ -382,7 +377,7 @@ private final class DropdownProvidersCardNSView: NSView {
                         unit: shortUnit(for: weekly.periodLabel ?? "Weekly"),
                         rightEdge: col2Right,
                         lineTopY: lineTopY,
-                        valueAttrs: attributes(for: weekly),
+                        valueAttrs: valueAttrs,
                         unitAttrs: unitAttrs
                     )
                 }
@@ -407,7 +402,7 @@ private final class DropdownProvidersCardNSView: NSView {
                             unit: unit,
                             rightEdge: col1Right,
                             lineTopY: lineTopY,
-                            valueAttrs: attributes(for: metric),
+                            valueAttrs: valueAttrs,
                             unitAttrs: unitAttrs
                         )
                     }
@@ -427,7 +422,7 @@ private final class DropdownProvidersCardNSView: NSView {
                             unit: unit,
                             rightEdge: col2Right,
                             lineTopY: lineTopY,
-                            valueAttrs: attributes(for: metric),
+                            valueAttrs: valueAttrs,
                             unitAttrs: unitAttrs
                         )
                     }
