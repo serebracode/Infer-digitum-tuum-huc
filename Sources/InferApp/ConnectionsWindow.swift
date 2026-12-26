@@ -258,7 +258,7 @@ private struct SettingsRootView: View {
                         }
                     )
                 case .about:
-                    AboutSettingsTab()
+                    AboutSettingsTab(language: settings.language)
                 }
             }
             .frame(minWidth: 480, idealWidth: 500, minHeight: 580, idealHeight: 590)
@@ -1147,6 +1147,8 @@ private struct AboutSettingsTab: View {
         string: "https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg"
     )!
 
+    let language: AppLanguage
+
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var paintingImage: NSImage?
@@ -1154,6 +1156,8 @@ private struct AboutSettingsTab: View {
     @State private var starCount: Int?
     @State private var isCaptionHovered = false
     @State private var isStarButtonHovered = false
+    @State private var isShareButtonHovered = false
+    @State private var sharePickerTrigger = 0
 
     private var versionTitle: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -1205,18 +1209,41 @@ private struct AboutSettingsTab: View {
             }
             .padding(.top, 8)
 
-            Button {
-                NSWorkspace.shared.open(Self.githubRepoURL)
-            } label: {
-                githubStarButtonContent
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering in
-                isStarButtonHovered = hovering
-                if hovering {
-                    NSCursor.pointingHand.push()
-                } else {
-                    NSCursor.pop()
+            HStack(spacing: 8) {
+                Button {
+                    NSWorkspace.shared.open(Self.githubRepoURL)
+                } label: {
+                    githubStarButtonContent
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    isStarButtonHovered = hovering
+                    if hovering {
+                        NSCursor.pointingHand.push()
+                    } else {
+                        NSCursor.pop()
+                    }
+                }
+
+                Button {
+                    sharePickerTrigger += 1
+                } label: {
+                    shareButtonContent
+                }
+                .buttonStyle(.plain)
+                .background(
+                    SharePickerAnchorView(
+                        trigger: sharePickerTrigger,
+                        items: [Self.githubRepoURL]
+                    )
+                )
+                .onHover { hovering in
+                    isShareButtonHovered = hovering
+                    if hovering {
+                        NSCursor.pointingHand.push()
+                    } else {
+                        NSCursor.pop()
+                    }
                 }
             }
             .padding(.top, 36)
@@ -1247,10 +1274,14 @@ private struct AboutSettingsTab: View {
                 isStarButtonHovered = false
                 NSCursor.pop()
             }
+            if isShareButtonHovered {
+                isShareButtonHovered = false
+                NSCursor.pop()
+            }
         }
     }
 
-    private var githubStarButtonContent: some View {
+    private func aboutActionButtonColors(isHovered: Bool) -> (foreground: Color, border: Color, fill: AnyShapeStyle) {
         let isDark = colorScheme == .dark
         let foreground = isDark
             ? Color(red: 0.92, green: 0.92, blue: 0.94)
@@ -1258,14 +1289,12 @@ private struct AboutSettingsTab: View {
         let border = isDark
             ? Color.white.opacity(0.22)
             : Color(red: 0.788, green: 0.788, blue: 0.812) // #C9C9CF
-        let starGold = Color(red: 0.918, green: 0.702, blue: 0.031) // #EAB308
-
-        let backgroundFill: AnyShapeStyle = {
-            if isDark {
-                if isStarButtonHovered {
-                    return AnyShapeStyle(Color(red: 0.26, green: 0.26, blue: 0.28))
-                }
-                return AnyShapeStyle(LinearGradient(
+        let fill: AnyShapeStyle
+        if isDark {
+            if isHovered {
+                fill = AnyShapeStyle(Color(red: 0.26, green: 0.26, blue: 0.28))
+            } else {
+                fill = AnyShapeStyle(LinearGradient(
                     colors: [
                         Color(red: 0.23, green: 0.23, blue: 0.25),
                         Color(red: 0.16, green: 0.16, blue: 0.18)
@@ -1273,11 +1302,12 @@ private struct AboutSettingsTab: View {
                     startPoint: .top,
                     endPoint: .bottom
                 ))
+            }
+        } else {
+            if isHovered {
+                fill = AnyShapeStyle(Color(red: 0.969, green: 0.969, blue: 0.973)) // #F7F7F8
             } else {
-                if isStarButtonHovered {
-                    return AnyShapeStyle(Color(red: 0.969, green: 0.969, blue: 0.973)) // #F7F7F8
-                }
-                return AnyShapeStyle(LinearGradient(
+                fill = AnyShapeStyle(LinearGradient(
                     colors: [
                         Color.white, // #FFFFFF
                         Color(red: 0.933, green: 0.933, blue: 0.933) // #EEEEEE
@@ -1286,7 +1316,13 @@ private struct AboutSettingsTab: View {
                     endPoint: .bottom
                 ))
             }
-        }()
+        }
+        return (foreground, border, fill)
+    }
+
+    private var githubStarButtonContent: some View {
+        let style = aboutActionButtonColors(isHovered: isStarButtonHovered)
+        let starGold = Color(red: 0.918, green: 0.702, blue: 0.031) // #EAB308
 
         return HStack(spacing: 7) {
             if let githubIcon {
@@ -1295,7 +1331,7 @@ private struct AboutSettingsTab: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 18, height: 18)
-                    .foregroundStyle(foreground)
+                    .foregroundStyle(style.foreground)
             }
 
             GitHubStarShape()
@@ -1308,7 +1344,7 @@ private struct AboutSettingsTab: View {
 
             Text(starCount.map(String.init) ?? "—")
                 .font(.system(size: 16, weight: .semibold).monospacedDigit())
-                .foregroundStyle(foreground)
+                .foregroundStyle(style.foreground)
                 .lineLimit(1)
                 .fixedSize()
         }
@@ -1316,11 +1352,56 @@ private struct AboutSettingsTab: View {
         .frame(height: 31)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(backgroundFill)
+                .fill(style.fill)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .strokeBorder(border, lineWidth: 1)
+                .strokeBorder(style.border, lineWidth: 1)
         )
+    }
+
+    private var shareButtonContent: some View {
+        let style = aboutActionButtonColors(isHovered: isShareButtonHovered)
+
+        return Text(L10n.t("Share", "Поделиться", lang: language))
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(style.foreground)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 12)
+            .frame(height: 31)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(style.fill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(style.border, lineWidth: 1)
+            )
+    }
+}
+
+private struct SharePickerAnchorView: NSViewRepresentable {
+    let trigger: Int
+    let items: [Any]
+
+    final class Coordinator {
+        var lastTrigger = 0
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        NSView(frame: .zero)
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        guard trigger != context.coordinator.lastTrigger else { return }
+        context.coordinator.lastTrigger = trigger
+        guard trigger > 0 else { return }
+        let picker = NSSharingServicePicker(items: items)
+        picker.show(relativeTo: nsView.bounds, of: nsView, preferredEdge: .minY)
     }
 }
