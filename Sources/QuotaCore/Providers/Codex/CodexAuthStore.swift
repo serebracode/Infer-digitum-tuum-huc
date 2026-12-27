@@ -65,8 +65,10 @@ struct CodexAuthStore: Sendable {
         authPaths().compactMap(loadAuth(at:))
     }
 
+    static let fallbackPath = NSHomeDirectory() + "/Library/Application Support/Inferro/Profiles/Codex/auth.json"
+
     func loadFallbackAuth() -> CodexAuthState? {
-        loadAuth(at: NSHomeDirectory() + "/Library/Application Support/Inferro/Profiles/Codex/auth.json")
+        loadAuth(at: Self.fallbackPath)
     }
 
     func loadKeychainAuth() -> CodexAuthState? {
@@ -102,23 +104,17 @@ struct CodexAuthStore: Sendable {
     }
 
     func save(_ state: CodexAuthState, ifUnchanged expected: CodexAuthState) throws -> Bool {
-        guard reload(state.source) == expected else { return false }
+        guard state.source == .file(path: Self.fallbackPath),
+              reload(state.source) == expected else { return false }
 
         let encoder = JSONEncoder()
-        if case .file = state.source {
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        }
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(state.auth)
         guard let text = String(data: data, encoding: .utf8) else {
             throw ProviderFailure(.storage, "Codex credentials could not be encoded.")
         }
 
-        switch state.source {
-        case .file(let path):
-            try files.writeText(path, text)
-        case .keychain:
-            try keychain.writeGenericPassword(service: Self.keychainService, value: text)
-        }
+        try files.writeText(Self.fallbackPath, text)
         return true
     }
 

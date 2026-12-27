@@ -358,7 +358,10 @@ final class UsageStore {
                 successfulDates.append(snapshot.fetchedAt)
                 snapshotCache?.save(snapshot)
             case .failure(let failure):
-                if !failure.preservesLastGood {
+                let expired = state.snapshot.map {
+                    Date().timeIntervalSince($0.fetchedAt) > QuotaSnapshotCache.maximumAge
+                } ?? false
+                if !failure.preservesLastGood || (snapshotCache != nil && expired) {
                     state.snapshot = nil
                     snapshotCache?.remove(fetchResult.provider)
                 }

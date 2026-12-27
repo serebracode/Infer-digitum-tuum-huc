@@ -79,7 +79,9 @@ actor CodexProvider: UsageProvider {
             accessToken = liveToken
         }
 
-        if authStore.needsRefresh(state.auth),
+        // Rotating a shared token can sign the CLI out even without writing to disk.
+        let canRenew = state.source == .file(path: CodexAuthStore.fallbackPath)
+        if canRenew, authStore.needsRefresh(state.auth),
            let refreshToken = nonEmpty(state.auth.tokens?.refreshToken) {
             accessToken = try await refreshAccessToken(
                 state: &state,
@@ -89,7 +91,7 @@ actor CodexProvider: UsageProvider {
 
         var response = try await sendUsage(accessToken: accessToken, state: state)
         if response.statusCode == 401 || response.statusCode == 403 {
-            guard let refreshToken = nonEmpty(state.auth.tokens?.refreshToken) else {
+            guard canRenew, let refreshToken = nonEmpty(state.auth.tokens?.refreshToken) else {
                 throw ProviderFailure(
                     .authentication,
                     "Token expired. Run `codex` to log in again."
@@ -199,6 +201,10 @@ actor CodexProvider: UsageProvider {
             throw transportFailure(error)
         }
 
+        if response.statusCode == 429 {
+            throw ProviderFailure(.rateLimited, "Codex is rate limited. Try again later.",
+                                  retryAt: ProviderParsing.retryDate(from: response, now: dateProvider.now()))
+        }
         if response.statusCode == 400 || response.statusCode == 401 {
             let body = try? ProviderParsing.object(from: response.body)
             let errorValue = body?["error"]

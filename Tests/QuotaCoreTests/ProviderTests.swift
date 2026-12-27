@@ -404,6 +404,31 @@ final class ProviderTests: XCTestCase {
         ])
     }
 
+    func testCodexSharedLoginIsReadOnlyAndRateLimitStopsFallback() async throws {
+        let path = "~/.config/codex/auth.json"
+        let shared = encodedJSON(CodexAuth(tokens: CodexTokens(
+            accessToken: jwt(expiration: 1), refreshToken: "fixture", idToken: nil, accountID: nil)))
+        let isolated = encodedJSON(CodexAuth(tokens: CodexTokens(
+            accessToken: "other", refreshToken: nil, idToken: nil, accountID: nil)))
+        for status in [401, 429] {
+            let files = MemoryFiles([path: shared, CodexAuthStore.fallbackPath: isolated])
+            let http = MockHTTPClient([httpResponse(status), httpResponse(429)])
+            let provider = CodexProvider(
+                authStore: CodexAuthStore(environment: MockEnvironment(), files: files, keychain: MemoryKeychain()),
+                client: CodexUsageClient(http: http))
+            do {
+                _ = try await provider.fetch()
+                XCTFail("Expected rate limit")
+            } catch let failure as ProviderFailure {
+                XCTAssertEqual(failure.kind, .rateLimited)
+                XCTAssertNotNil(failure.retryAt)
+            }
+            let requests = await http.capturedRequests()
+            XCTAssertEqual(requests.map(\.url), Array(repeating: CodexUsageClient.usageURL, count: status == 401 ? 2 : 1))
+            XCTAssertEqual(files.value(at: path), shared)
+        }
+    }
+
     func testCodexProactiveRefreshUsesExactSourceAndFormEncoding() async throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let auth = CodexAuth(
@@ -417,7 +442,7 @@ final class ProviderTests: XCTestCase {
             apiKey: nil
         )
         let files = MemoryFiles([
-            "~/.config/codex/auth.json": encodedJSON(auth)
+            CodexAuthStore.fallbackPath: encodedJSON(auth)
         ])
         let http = MockHTTPClient([
             httpResponse(json: """
@@ -464,7 +489,7 @@ final class ProviderTests: XCTestCase {
         XCTAssertTrue(form?.contains("refresh_token=refresh%20%2B%26") == true)
         XCTAssertEqual(requests[1].headers["ChatGPT-Account-Id"], "account-1")
 
-        let saved = try XCTUnwrap(files.value(at: "~/.config/codex/auth.json"))
+        let saved = try XCTUnwrap(files.value(at: CodexAuthStore.fallbackPath))
         let savedAuth = try XCTUnwrap(CodexAuthStore.parseAuth(saved))
         XCTAssertEqual(savedAuth.tokens?.accessToken, "new-access")
         XCTAssertEqual(savedAuth.tokens?.refreshToken, "new-refresh")

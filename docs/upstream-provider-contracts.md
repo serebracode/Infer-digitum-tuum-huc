@@ -143,7 +143,7 @@ read only while resets exist: hourly, or after five minutes when its
 `available_count` no longer matches the usage count. A list that disagrees with
 the current count never supplies expirations. Nothing is redeemed.
 
-Refresh request:
+Shared Codex files and Keychain entries are read-only. Only the separate Inferro profile can rotate tokens. Its refresh request:
 
 - `POST https://auth.openai.com/oauth/token`
 - `application/x-www-form-urlencoded`
