@@ -57,6 +57,7 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
         settings: InferSettingsStore,
         notificationsDenied: Bool,
         providerSetupActions: ProviderSetupActions,
+        onCheckNow: @escaping () -> Void,
         onTestNotification: @escaping () async -> NotificationTestResult,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
@@ -72,6 +73,7 @@ final class ConnectionsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
             settings: settings,
             notificationsDenied: notificationsDenied,
             providerSetupActions: providerSetupActions,
+            onCheckNow: onCheckNow,
             onTestNotification: onTestNotification,
             onSettingsChanged: { [weak self] needsRefresh in
                 self?.syncWindowChrome()
@@ -205,6 +207,7 @@ private final class SettingsViewModel: ObservableObject {
     @Published var testNotificationResult: NotificationTestResult?
     @Published var isTestingNotification: Bool = false
     var providerSetupActions: ProviderSetupActions?
+    var onCheckNow: (() -> Void)?
     var onTestNotification: (() async -> NotificationTestResult)?
     var onSettingsChanged: ((_ needsRefresh: Bool) -> Void)?
 
@@ -213,6 +216,7 @@ private final class SettingsViewModel: ObservableObject {
         settings: InferSettingsStore,
         notificationsDenied: Bool,
         providerSetupActions: ProviderSetupActions,
+        onCheckNow: @escaping () -> Void,
         onTestNotification: @escaping () async -> NotificationTestResult,
         onSettingsChanged: @escaping (_ needsRefresh: Bool) -> Void
     ) {
@@ -220,6 +224,7 @@ private final class SettingsViewModel: ObservableObject {
         self.settings = settings
         self.notificationsDenied = notificationsDenied
         self.providerSetupActions = providerSetupActions
+        self.onCheckNow = onCheckNow
         self.onTestNotification = onTestNotification
         self.onSettingsChanged = onSettingsChanged
     }
@@ -238,6 +243,7 @@ private struct SettingsRootView: View {
                         notificationsDenied: model.notificationsDenied,
                         testResult: model.testNotificationResult,
                         isTestingNotification: model.isTestingNotification,
+                        onCheckNow: { model.onCheckNow?() },
                         onTestNotification: {
                             guard !model.isTestingNotification else { return }
                             model.isTestingNotification = true
@@ -289,6 +295,7 @@ private struct GeneralSettingsTab: View {
     let notificationsDenied: Bool
     let testResult: NotificationTestResult?
     let isTestingNotification: Bool
+    let onCheckNow: () -> Void
     let onTestNotification: () -> Void
     let onChanged: (_ needsRefresh: Bool) -> Void
 
@@ -377,20 +384,24 @@ private struct GeneralSettingsTab: View {
                 )
                 .disabled(!settings.isRunningFromAppBundle)
 
-                Toggle(
-                    L10n.t(
-                        "Check for updates automatically",
-                        "Автоматически проверять обновления",
-                        lang: lang
-                    ),
-                    isOn: Binding(
-                        get: { settings.automaticUpdatesEnabled },
-                        set: { newValue in
-                            settings.automaticUpdatesEnabled = newValue
-                            onChanged(false)
-                        }
-                    )
-                )
+                let updateLabel = L10n.t("Check for updates automatically", "Автоматически проверять обновления", lang: lang)
+                HStack {
+                    Text(updateLabel)
+                    Spacer()
+                    HStack {
+                        Button(L10n.t("Check Now", "Проверить", lang: lang), action: onCheckNow)
+                            .accessibilityLabel(L10n.t("Check Now", "Проверить", lang: lang))
+                        Toggle(updateLabel, isOn: Binding(
+                            get: { settings.automaticUpdatesEnabled },
+                            set: { newValue in
+                                settings.automaticUpdatesEnabled = newValue
+                                onChanged(false)
+                            }
+                        ))
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                    }
+                }
             }
 
             Section(L10n.t("Notifications", "Уведомления", lang: lang)) {

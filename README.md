@@ -23,6 +23,8 @@ Inferro was created because existing quota monitors often do more than necessary
 3. **Platform:** built and verified on Apple Silicon (`arm64`, macOS 14+). Intel builds are not claimed.
 4. **Build from source:** `swift test -j 2`, `./scripts/build-app.sh`, `./scripts/build-dmg.sh` (see [docs/architecture.en.md](docs/architecture.en.md)).
 
+In **Settings → General**, click **Check Now** to the left of the automatic update switch to check for updates even when automatic checks are off. This does not install anything.
+
 ## Highlights
 
 - **Minimal memory footprint:** pure AppKit/CoreGraphics menu bar strip and dropdown (zero SwiftUI overhead at rest), with the Settings window released on close. Uses **~15 MB** physical memory (`phys_footprint`), **0% CPU**, and zero leaks at rest on Apple Silicon.

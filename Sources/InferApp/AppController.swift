@@ -18,6 +18,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var timer: Timer?
     private var notificationsDenied = false
     private var latestUpdateResult: UpdateCheckResult?
+    private var showUpdateResult = false
     private var isCheckingUpdates = false
     private var isDownloadingUpdate = false
 
@@ -97,6 +98,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return await engine.probeProvider(id)
                 }
             ),
+            onCheckNow: { [weak self] in
+                Task { await self?.checkForUpdates(isAutomatic: false) }
+            },
             onTestNotification: { [weak self] in
                 guard let self else { return .unavailable }
                 let result = await notifications.sendTestNotification(language: settings.language)
@@ -236,6 +240,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func checkForUpdates(isAutomatic: Bool) async {
+        if !isAutomatic { showUpdateResult = true }
         guard !isCheckingUpdates else { return }
         isCheckingUpdates = true
 
@@ -255,6 +260,22 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         latestUpdateResult = result
         isCheckingUpdates = false
         render(engine.readings)
+        guard showUpdateResult else { return }
+        showUpdateResult = false
+        let lang = settings.language
+        let alert = NSAlert()
+        switch result {
+        case let .updateAvailable(_, version, _, _, _, _):
+            alert.messageText = L10n.t("Inferro \(version) is available", "Доступна Inferro \(version)", lang: lang)
+            alert.informativeText = L10n.t("Download it from the Inferro menu.", "Скачать обновление можно в меню Inferro.", lang: lang)
+        case .upToDate:
+            alert.messageText = L10n.t("Inferro \(currentVersion) is up to date", "Установлена актуальная версия Inferro \(currentVersion)", lang: lang)
+        case .failed:
+            alert.alertStyle = .warning
+            alert.messageText = L10n.t("Couldn’t check for updates", "Не удалось проверить обновления", lang: lang)
+        }
+        alert.addButton(withTitle: L10n.t("OK", "ОК", lang: lang))
+        alert.runModal()
     }
 
     private func presentUpdateDownloadError(_ error: UpdateDownloadError, releaseURL: URL?) {

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-swift build -c release -j 2
+swift build -c release -j "${SWIFT_JOBS:-2}"
 BIN="$(swift build -c release --show-bin-path)/Infer"
 APP="dist/Inferro.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -28,8 +28,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.serebracode.infer</string>
 <key>CFBundleExecutable</key><string>Infer</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0.3</string>
-<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>1.0.4</string>
+<key>CFBundleVersion</key><string>5</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>ATSApplicationFontsPath</key><string>Fonts</string>
