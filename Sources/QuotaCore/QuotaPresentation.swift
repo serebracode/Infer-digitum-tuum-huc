@@ -289,7 +289,7 @@ public enum QuotaPresentation {
 
             let primaryRow = ConnectionReading(
                 id: row.id,
-                name: "Gemini Antigravity",
+                name: "Antigravity",
                 connection: row.connection,
                 enabled: row.enabled,
                 installed: row.installed,
@@ -308,7 +308,7 @@ public enum QuotaPresentation {
                 // Nested/hosted model pools use plain space-separated names without parentheses.
                 let claudeRow = ConnectionReading(
                     id: antigravityClaudeID,
-                    name: "Claude / GPT Antigravity",
+                    name: "Claude Antigravity",
                     connection: isEnabled ? row.connection : "disabled",
                     enabled: isEnabled,
                     installed: row.installed,
@@ -334,9 +334,9 @@ public enum QuotaPresentation {
     /// Splits a nested/hosted model display name into primary model name and gray host provider name.
     public static func splitDisplayName(id: String, name: String) -> (primary: String, parent: String?) {
         if id == antigravityClaudeID {
-            return ("Claude / GPT", "Antigravity")
+            return ("Claude", "Antigravity")
         }
-        if id == "antigravity" { return ("Gemini", "Antigravity") }
+        if id == "antigravity" { return ("Antigravity", nil) }
         return (name, nil)
     }
     /// Builds display items in the user's preferred order for enabled, detected providers.

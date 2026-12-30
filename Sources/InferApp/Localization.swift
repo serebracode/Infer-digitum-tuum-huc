@@ -83,8 +83,8 @@ enum L10n {
             )
         case "antigravity.claude":
             return t(
-                "Uses the built-in Claude and GPT pool reported by Antigravity (`agy usage --json`). Sign in via `agy login`.",
-                "Использует встроенный пул Claude и GPT из Antigravity (`agy usage --json`). Авторизация через `agy login`.",
+                "Shows the third-party quota pool reported by Antigravity under the Claude label (`agy usage --json`). Sign in via `agy login`.",
+                "Показывает сторонний пул квоты Antigravity под названием Claude (`agy usage --json`). Авторизация через `agy login`.",
                 lang: lang
             )
         case "zai":

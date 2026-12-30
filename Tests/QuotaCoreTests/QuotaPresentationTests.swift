@@ -165,8 +165,14 @@ final class QuotaPresentationTests: XCTestCase {
 
         let expanded = QuotaPresentation.expandedReadings(from: [antigravity])
         XCTAssertEqual(expanded.map(\.id), ["antigravity", QuotaPresentation.antigravityClaudeID])
-        XCTAssertEqual(QuotaPresentation.splitDisplayName(id: "antigravity", name: expanded[0].name).primary, "Gemini")
-        XCTAssertEqual(QuotaPresentation.splitDisplayName(id: QuotaPresentation.antigravityClaudeID, name: expanded[1].name).primary, "Claude / GPT")
+        XCTAssertEqual(expanded.map(\.name), ["Antigravity", "Claude Antigravity"])
+        let primaryName = QuotaPresentation.splitDisplayName(id: "antigravity", name: expanded[0].name)
+        XCTAssertEqual(primaryName.primary, "Antigravity")
+        XCTAssertNil(primaryName.parent)
+        let claudeName = QuotaPresentation.splitDisplayName(id: QuotaPresentation.antigravityClaudeID, name: expanded[1].name)
+        XCTAssertEqual(claudeName.primary, "Claude")
+        XCTAssertEqual(claudeName.parent, "Antigravity")
+        XCTAssertEqual(QuotaPresentation.splitDisplayName(id: "claude", name: "Claude Code").primary, "Claude Code")
 
         let items = QuotaPresentation.buildItems(
             from: expanded,
