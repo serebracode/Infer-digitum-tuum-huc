@@ -50,9 +50,12 @@ struct AdaptiveRefreshSchedule {
         }
 
         if let failure = after?.failure {
-            let count = min((entries[id]?.failures ?? 0) + 1, 8)
-            let base: TimeInterval = failure.kind == .rateLimited ? 900 : (failure.kind == .authentication ? 900 : 300)
-            let interval = min(3600, max(minimum, base * pow(2, Double(count - 1))))
+            // Recover at the provider's ordinary polling floor after a login or
+            // transport interruption. Only a confirmed rate limit escalates delay.
+            let count = failure.kind == .rateLimited ? min((entries[id]?.failures ?? 0) + 1, 8) : 0
+            let interval = failure.kind == .rateLimited
+                ? min(3600, max(minimum, 900 * pow(2, Double(count - 1))))
+                : minimum
             let deadline = max(now.addingTimeInterval(interval), failure.retryAt ?? now)
             entries[id] = Entry(nextAt: deadline, earliestAt: deadline,
                                 failures: count, successful: false)

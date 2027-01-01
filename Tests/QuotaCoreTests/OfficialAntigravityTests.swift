@@ -16,6 +16,39 @@ final class OfficialAntigravityTests: XCTestCase {
         XCTAssertEqual(snapshot.windows.first { $0.kind == .claudePool }?.usedPercent, 0)
         XCTAssertEqual(snapshot.windows.first { $0.kind == .claudePoolWeekly }?.usedPercent, 0)
     }
+    private func client(version: ProcessResult = ProcessResult(exitCode: 0, stdout: "1.5.29", stderr: ""),
+                        usage: ProcessResult) -> AntigravityCLIClient {
+        let runner = ScriptedProcessRunner([:], argumentResults: [
+            ["--version"]: version,
+            ["--log-file", "/dev/null", "usage", "--json"]: usage
+        ])
+        return AntigravityCLIClient(runner: runner, findExecutable: { "/test/agy" })
+    }
+
+    func testVersionProbeFailureIsTransientNotMissingAuthentication() {
+        let outcome = client(version: ProcessResult(exitCode: 1, stdout: "", stderr: "timed out"),
+                             usage: ProcessResult(exitCode: 1, stdout: "", stderr: "")).readSnapshot(now: Date())
+        guard case .failure(let failure) = outcome else { return XCTFail("Expected transient failure") }
+        XCTAssertEqual(failure.kind, .transient)
+    }
+
+    func testTransportFailureDoesNotMasqueradeAsSignedOut() {
+        let result = ProcessResult(exitCode: 1, stdout: "", stderr: "Connection reset; please sign in")
+        guard case .failure(let failure) = client(usage: result).readSnapshot(now: Date()) else {
+            return XCTFail("Expected transport failure")
+        }
+        XCTAssertEqual(failure.kind, .transient)
+        XCTAssertEqual(client(usage: ProcessResult(exitCode: 1, stdout: "", stderr: "Please sign in")).readSnapshot(now: Date()), .signedOut)
+    }
+
+    func testExplicitRateLimitRetainsBackoffClassification() {
+        let result = ProcessResult(exitCode: 1, stdout: "", stderr: "HTTP 429 Too Many Requests")
+        guard case .failure(let failure) = client(usage: result).readSnapshot(now: Date()) else {
+            return XCTFail("Expected rate limit")
+        }
+        XCTAssertEqual(failure.kind, .rateLimited)
+    }
+
     @MainActor func testCatalogIncludesAllDonorProviders() {
         XCTAssertEqual(Set(QuotaEngine.providerIDs).count, 11)
         let engine = QuotaEngine(enabledIDs: ["codex", "antigravity", "zai"])

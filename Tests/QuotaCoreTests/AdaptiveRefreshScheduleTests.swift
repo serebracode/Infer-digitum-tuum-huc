@@ -47,6 +47,37 @@ final class AdaptiveRefreshScheduleTests: XCTestCase {
         XCTAssertEqual(schedule.delay([.antigravity], now: retry), 120)
     }
 
+    func testAuthenticationAndTransportRecoverAtNormalFloorWithoutEscalating() {
+        var schedule = AdaptiveRefreshSchedule()
+        for id in [ProviderID.antigravity, .codex, .zai, .grok, .claude] {
+            let floor = AdaptiveRefreshSchedule.minimumInterval(for: id)
+            var failed = state(id, used: 20, at: now)
+            for (index, kind) in [ProviderFailureKind.authentication, .transient, .authentication, .invalidResponse].enumerated() {
+                let attempt = now.addingTimeInterval(Double(index) * floor)
+                failed.failure = ProviderFailure(kind, "interrupted")
+                schedule.record(id, before: nil, after: failed, now: attempt)
+                XCTAssertEqual(schedule.delay([id], now: attempt), floor)
+                XCTAssertEqual(schedule.due([id], now: attempt.addingTimeInterval(floor - 1), interactive: true), [])
+                XCTAssertEqual(schedule.due([id], now: attempt.addingTimeInterval(floor)), [id])
+            }
+            let resumed = now.addingTimeInterval(4 * floor)
+            schedule.record(id, before: nil, after: state(id, used: 90, at: resumed), now: resumed)
+            XCTAssertEqual(schedule.delay([id], now: resumed), floor)
+        }
+    }
+
+    func testExplicitRetryAfterRespectedAndOnlyConsecutiveRateLimitsEscalate() {
+        var schedule = AdaptiveRefreshSchedule()
+        var failed = state(.antigravity, used: 20, at: now)
+        failed.failure = ProviderFailure(.transient, "offline", retryAt: now.addingTimeInterval(600))
+        schedule.record(.antigravity, before: nil, after: failed, now: now)
+        XCTAssertEqual(schedule.delay([.antigravity], now: now), 600)
+        failed.failure = ProviderFailure(.rateLimited, "429")
+        let retry = now.addingTimeInterval(600)
+        schedule.record(.antigravity, before: nil, after: failed, now: retry)
+        XCTAssertEqual(schedule.delay([.antigravity], now: retry), 900)
+    }
+
     func testAbsentProviderRescansInFifteenMinutes() {
         var schedule = AdaptiveRefreshSchedule()
         schedule.record(.zai, before: nil, after: ProviderState(provider: .zai, isToolInstalled: false), now: now)
