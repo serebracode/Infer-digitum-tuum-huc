@@ -6,7 +6,7 @@
 
 - **OS:** macOS 14.0 or later.
 - **Architecture:** locally built and verified on Apple Silicon (`arm64`). Intel builds and Apple notarization are not verified or claimed.
-- **Footprint:** ~**15 MB** physical memory (`phys_footprint`) at rest and **0% CPU** (menu bar and dropdown run on pure AppKit without SwiftUI; the Settings window is released on close).
+- **Footprint:** the menu bar and dropdown use AppKit; the Settings window is released on close. Short idle baseline: **13.2 MiB** physical footprint; 1.0.6 after 11h 24m: **39.6 MiB**, **0.0% CPU** at the sampled instant. See [measurements](architecture.en.md#memory-metrics-apple-silicon-macos).
 - **Installing from DMG:**
   1. Open `Inferro.dmg`.
   2. Drag `Inferro.app` into `Applications`.

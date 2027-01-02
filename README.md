@@ -27,7 +27,7 @@ In **Settings → General**, click **Check Now** to the left of the automatic up
 
 ## Highlights
 
-- **Minimal memory footprint:** pure AppKit/CoreGraphics menu bar strip and dropdown (zero SwiftUI overhead at rest), with the Settings window released on close. Uses **~15 MB** physical memory (`phys_footprint`), **0% CPU**, and zero leaks at rest on Apple Silicon.
+- **Low resource usage:** pure AppKit/CoreGraphics menu bar strip and dropdown, with the Settings window released on close. On Apple Silicon, a short idle measurement was **13.2 MiB** physical footprint; a later 1.0.6 run measured **39.6 MiB** after 11h 24m, with **0.0% CPU** at the sampled instant. [Memory measurements](docs/architecture.en.md#memory-metrics-apple-silicon-macos).
 - **Two menu bar modes:** *Expanded* strip with native-sized (21 pt) monochrome brand logos and left-aligned stacked figures (top = 5-hour, bottom = weekly, optional `%` sign), or *Compact* mandorla that expands inline on hover. Hovering shows the last-updated timestamp in the tooltip; clicking opens the dropdown with aligned `5h` / `7d` columns, in-place reset countdowns (days, hours, minutes) on row hover, and non-interactive last-updated status.
 - **Antigravity and Claude pools:** shown as **Antigravity** and **Claude** (with Antigravity as the secondary provider label), with independent ordering and visibility. The Claude label represents Antigravity’s provider-reported third-party quota pool; the quota mapping is unchanged.
 - **Honest error states:** quota values are rounded to whole percentages; network, auth, or `stale` states show a warning triangle rather than an invented `0%` or `100%`.

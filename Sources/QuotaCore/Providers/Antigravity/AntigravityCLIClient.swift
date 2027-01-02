@@ -10,8 +10,17 @@ enum AntigravityCLIOutcome: Equatable, Sendable {
 }
 
 struct AntigravityCLIClient: Sendable {
-    var runner: any ProcessRunning = SystemProcessRunner()
-    var findExecutable: @Sendable () -> String? = { AntigravityCLIClient.installedExecutable() }
+    let runner: any ProcessRunning
+    let findExecutable: @Sendable () -> String?
+    private let versionCache = AntigravityVersionProbeCache()
+
+    init(
+        runner: any ProcessRunning = SystemProcessRunner(),
+        findExecutable: @escaping @Sendable () -> String? = { AntigravityCLIClient.installedExecutable() }
+    ) {
+        self.runner = runner
+        self.findExecutable = findExecutable
+    }
 
     func snapshot(planName: String? = nil, now: Date) async -> AntigravityCLIOutcome {
         let client = self
@@ -21,16 +30,29 @@ struct AntigravityCLIClient: Sendable {
     }
 
     func readSnapshot(planName: String? = nil, now: Date) -> AntigravityCLIOutcome {
-        guard let executable = findExecutable() else { return .unavailable }
-        // A failed probe is an interruption, not evidence that the CLI is absent
-        // or that the user signed out. A successful old version is unavailable.
-        let version: ProcessResult
-        do {
-            version = try runner.run(executable: executable, arguments: ["--version"],
-                                     environment: [:], timeout: 3)
-        } catch { return .failure(Self.readFailed) }
-        guard version.succeeded else { return .failure(Self.readFailed) }
-        guard Self.supportsUsageVersion(version.stdout) else { return .unavailable }
+        guard let executable = findExecutable() else {
+            versionCache.invalidate()
+            return .unavailable
+        }
+        // Starting the CLI solely for --version is another full process launch.
+        // Reuse a successful gate briefly for the same executable identity, but
+        // always invoke the documented live usage command. No quota is cached here.
+        let identity = AntigravityExecutableIdentity.read(executable)
+        let cachedVersion = identity.map { versionCache.isCurrent($0, now: now) } ?? false
+        var usageSucceeded = false
+        defer { if !usageSucceeded { versionCache.invalidate() } }
+        if !cachedVersion {
+            versionCache.invalidate()
+            // A failed probe is an interruption, not evidence that the CLI is absent
+            // or that the user signed out. A successful old version is unavailable.
+            let version: ProcessResult
+            do {
+                version = try runner.run(executable: executable, arguments: ["--version"],
+                                         environment: [:], timeout: 3)
+            } catch { return .failure(Self.readFailed) }
+            guard version.succeeded else { return .failure(Self.readFailed) }
+            guard Self.supportsUsageVersion(version.stdout) else { return .unavailable }
+        }
         let result: ProcessResult
         do {
             result = try runner.run(
@@ -54,6 +76,11 @@ struct AntigravityCLIClient: Sendable {
             planName: planName,
             now: now
         ) {
+            usageSucceeded = true
+            if !cachedVersion, let identity,
+               AntigravityExecutableIdentity.read(executable) == identity {
+                versionCache.record(identity, now: now)
+            }
             return .snapshot(snapshot)
         }
         if let failure = Self.transportFailure(stderr: result.stderr, stdout: result.stdout) { return .failure(failure) }
@@ -141,5 +168,81 @@ struct AntigravityCLIClient: Sendable {
         var isDirectory = ObjCBool(false)
         return files.fileExists(atPath: path, isDirectory: &isDirectory) &&
             !isDirectory.boolValue && files.isExecutableFile(atPath: path)
+    }
+}
+
+/// Verify identity for a native Mach-O executable or the exact known Homebrew
+/// cask wrapper. Unknown scripts/indirection cannot safely reuse a version gate.
+private struct AntigravityExecutableIdentity: Equatable, Sendable {
+    private struct FileIdentity: Equatable, Sendable {
+        let path: String
+        let device: UInt64
+        let inode: UInt64
+        let size: UInt64
+        let modified: Date
+
+        static func read(_ executable: String) -> Self? {
+            let path = URL(fileURLWithPath: executable).resolvingSymlinksInPath().path
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+                  attributes[.type] as? FileAttributeType == .typeRegular,
+                  let device = attributes[.systemNumber] as? NSNumber,
+                  let inode = attributes[.systemFileNumber] as? NSNumber,
+                  let size = attributes[.size] as? NSNumber,
+                  let modified = attributes[.modificationDate] as? Date else { return nil }
+            return Self(path: path, device: device.uint64Value, inode: inode.uint64Value,
+                        size: size.uint64Value, modified: modified)
+        }
+
+        func prefix(_ count: Int) -> Data? {
+            guard let handle = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return nil }
+            defer { try? handle.close() }
+            return try? handle.read(upToCount: count)
+        }
+
+        var isMachO: Bool {
+            guard let magic = prefix(4) else { return false }
+            return [Data([0xcf, 0xfa, 0xed, 0xfe]), Data([0xfe, 0xed, 0xfa, 0xcf]),
+                    Data([0xca, 0xfe, 0xba, 0xbe]), Data([0xca, 0xfe, 0xba, 0xbf])].contains(magic)
+        }
+    }
+
+    private let executable: FileIdentity
+    private let wrapperTarget: FileIdentity?
+
+    static func read(_ executable: String) -> Self? {
+        guard let file = FileIdentity.read(executable) else { return nil }
+        if file.isMachO { return Self(executable: file, wrapperTarget: nil) }
+        let wrapperDirectory = URL(fileURLWithPath: file.path).deletingLastPathComponent()
+        guard wrapperDirectory.lastPathComponent == ".homebrew-command-wrappers",
+              file.size <= 1024 else { return nil }
+        let target = wrapperDirectory.deletingLastPathComponent().appendingPathComponent("antigravity").path
+        let expected = "#!/bin/bash\nAGY_CLI_DISABLE_AUTO_UPDATE=\"true\" exec \"\(target)\"  \"$@\"\n"
+        guard file.prefix(1025) == Data(expected.utf8),
+              let binary = FileIdentity.read(target), binary.isMachO else { return nil }
+        return Self(executable: file, wrapperTarget: binary)
+    }
+}
+
+/// Shared by the client's value copies. Only a successful version and usage
+/// pair can populate the cache; a failed refresh immediately clears it.
+private final class AntigravityVersionProbeCache: @unchecked Sendable {
+    private static let maximumAge: TimeInterval = 10 * 60
+    private let lock = NSLock()
+    private var verified: (AntigravityExecutableIdentity, Date)?
+
+    func isCurrent(_ identity: AntigravityExecutableIdentity, now: Date) -> Bool {
+        lock.withLock {
+            guard let (previous, date) = verified else { return false }
+            let age = now.timeIntervalSince(date)
+            return previous == identity && age >= 0 && age < Self.maximumAge
+        }
+    }
+
+    func record(_ identity: AntigravityExecutableIdentity, now: Date) {
+        lock.withLock { verified = (identity, now) }
+    }
+
+    func invalidate() {
+        lock.withLock { verified = nil }
     }
 }

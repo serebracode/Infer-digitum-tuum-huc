@@ -44,7 +44,7 @@ struct ProviderSetupActions {
 /// Native macOS Settings window using `NSToolbar` with `.preference` style
 /// (no overlapping SwiftUI TabView bar) and three tabs: General, Providers, About.
 /// The window, hosting controller, and view model are created lazily on open and
-/// released on close so closed Settings consume zero SwiftUI / backing-store memory.
+/// released on close. Framework-level runtime caches may remain resident.
 @MainActor
 final class ConnectionsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
     private var window: NSWindow?

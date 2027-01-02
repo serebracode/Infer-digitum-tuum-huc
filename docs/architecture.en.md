@@ -73,6 +73,8 @@ Measured via `footprint` / `vmmap` on local `Inferro.app` before and after repla
 | Physical footprint | `19.9 MB` | **`13.2 MB`** |
 | Peak (`phys_footprint_peak`) | `70.2 MB` | **`13.9 MB`** |
 
+Additional measurement on 2027-01-02: 1.0.6 (7), uptime 11h 24m, physical footprint 39.6–39.7 MiB, lifetime peak 99.9 MiB, 0.0% CPU at the sampled instant. This is not a controlled A/B or a leak/no-leak finding. [Audit and proposed next experiment (RU)](research/MEMORY-AUDIT-2027-01-02.md).
+
 ## Open Items and Verification Boundaries
 
 - **Visual acceptance:** live visual verification of all UI states (Light/Dark menu bar, mandorla, provider marks, hover-expand, dropdown, Settings window, Finder/Dock icon) is not confirmed by automated tooling and remains open for owner review.
