@@ -62,6 +62,11 @@ swift test -j 2
 .build/release/Infer --json --providers codex,antigravity,zai
 ```
 
+Отдельная офлайн-диагностика `--local-codex-observation` читает только один
+конечный JSONL-поток через stdin, не обращаясь к провайдерам или кэшу.
+Исторические значения не привязаны к текущей учётной записи.
+[Формат, ограничения и примеры](local-codex-observation.md).
+
 Коды возврата CLI `--json`: `0` — все запрошенные провайдеры `connected`; `2` — неизвестный ID провайдера; `3` — хотя бы один провайдер не подключён (`signInRequired`, `error`, `stale` и т. д.), без подмены ошибки на `0%`/`100%`.
 
 ## Метрики памяти (Apple Silicon, macOS)

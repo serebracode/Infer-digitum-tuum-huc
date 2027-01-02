@@ -83,3 +83,10 @@ Measured via `footprint` / `vmmap` on local `Inferro.app` before and after repla
 
 - **Adapter donor:** `burakgon/ai-usage-menubar` v0.7.0 (`8bb56860c05fddb0200d60d2e9c43ef33b3e67a2`), MIT. Original [LICENSE](../LICENSE) and [NOTICE](../NOTICE) (including OpenUsage and CodexBar attributions) are preserved.
 - **App icon:** [Resources/Icons/Inferro-Caravaggio-square-1024.jpg](../Resources/Icons/Inferro-Caravaggio-square-1024.jpg) and derived [Resources/Icons/Inferro.icns](../Resources/Icons/Inferro.icns) — square crop of Caravaggio's *The Incredulity of Saint Thomas* (1601–1602), [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg), **Public Domain Mark 1.0**.
+
+
+### Optional local Codex observation
+
+See [local Codex observations](local-codex-observation.md) for the separate
+explicit stdin-only historical diagnostic. It never populates the live quota
+engine or cache.

@@ -85,3 +85,11 @@ Caravaggio, *The Incredulity of Saint Thomas* (c. 1601–1602), via Wikimedia
 Commons:
   https://commons.wikimedia.org/wiki/File:The_Incredulity_of_Saint_Thomas-Caravaggio_(1601-2).jpg
 Public Domain Mark 1.0.
+
+
+AgentTelemetry (MIT; copyright (c) 2026 Uttam Deb) was consulted for the
+local Codex JSONL observation contract and freshness/attribution research:
+https://github.com/uttamdeb/agent-telemetry/tree/d487ec62d55744c825ca26a4773521e09ee187d7
+License: https://github.com/uttamdeb/agent-telemetry/blob/d487ec62d55744c825ca26a4773521e09ee187d7/LICENSE
+Inferro's bounded, explicit stdin-only Swift diagnostic is independently
+implemented; no donor Python code, web UI, ledger or credentials are bundled.
